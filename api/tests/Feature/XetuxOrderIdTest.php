@@ -63,9 +63,11 @@ class XetuxOrderIdTest extends TestCase
         $this->assertEquals(7, $sent['subtotal']);
         $this->assertEquals(0, $sent['tax']);
         $this->assertEquals(7, $sent['total']);
-        $this->assertStringContainsString('Sin cebollín y queso crema.', $sent['notes']);
+        $this->assertStringContainsString('Sin queso crema.', $sent['notes']);
+        $this->assertStringContainsString('Sin cebollín.', $sent['notes']);
         $this->assertStringContainsString('Sin sésamo.', $sent['notes']);
-        $this->assertStringContainsString('Sin cebollín y queso crema.', $sent['body'][0]['notes']);
+        $this->assertStringContainsString('Sin queso crema.', $sent['body'][0]['notes']);
+        $this->assertStringContainsString('Sin cebollín.', $sent['body'][0]['notes']);
         $this->assertStringContainsString('Sin sésamo.', $sent['body'][0]['notes']);
     }
 
@@ -100,9 +102,11 @@ class XetuxOrderIdTest extends TestCase
         ]]);
 
         $this->assertStringContainsString('Con sésamo.', $with['orders'][0]['notes']);
-        $this->assertStringContainsString('Con cebollín y queso crema.', $with['orders'][0]['notes']);
+        $this->assertStringContainsString('Con queso crema.', $with['orders'][0]['notes']);
+        $this->assertStringContainsString('Con cebollín.', $with['orders'][0]['notes']);
         $this->assertStringContainsString('Sin sésamo.', $without['orders'][0]['notes']);
-        $this->assertStringContainsString('Sin cebollín y queso crema.', $without['orders'][0]['notes']);
+        $this->assertStringContainsString('Sin queso crema.', $without['orders'][0]['notes']);
+        $this->assertStringContainsString('Sin cebollín.', $without['orders'][0]['notes']);
     }
 
     private function xetuxOrderId(int $localOrderId): int

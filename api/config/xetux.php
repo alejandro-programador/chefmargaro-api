@@ -34,8 +34,7 @@ return [
     'system_type_id' => 1,
     'payform_id' => 1,
 
-    // El portal muestra la base del catálogo + IVA. A Xetux se envía la base, sin volver a sumar IVA.
+    // La web muestra priceNet + IVA a 2 decimales. A Xetux se envía priceNet, sin IVA.
     'tax_rate' => 0.0,
-    // priceNet es la base sin IVA a precisión completa. priceNetSecondary es esa misma base redondeada.
     'catalog_price_tax_rate' => 0.16,
 ];

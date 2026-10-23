@@ -41,11 +41,10 @@ class CheckoutOrderController extends Controller
     public function store(StoreCheckoutOrderRequest $request, XetuxOrderService $xetuxOrders)
     {
         $data = $request->validated();
-        $xetuxPayload = null;
 
         try {
             $this->ensureOrderContactColumns();
-            $order = DB::transaction(function () use ($data, $request, $xetuxOrders, &$xetuxPayload) {
+            $order = DB::transaction(function () use ($data, $request, $xetuxOrders) {
                 $customer = $this->resolveCustomer($data);
                 $cartLines = $xetuxOrders->resolveCartLines($data['cart_lines']);
 
@@ -73,44 +72,18 @@ class CheckoutOrderController extends Controller
 
                 $this->storeCheckoutPayment($order, $data, $request);
 
-                $xetuxPayload = $xetuxOrders->buildPayload(
-                    $order,
-                    $customer,
-                    $cartLines,
-                    $this->checkoutMeta($data)
-                );
-                $xetuxOrders->send($xetuxPayload);
-
-                $xetuxOrder = $xetuxPayload['orders'][0] ?? [];
-                $tracking = $xetuxOrder['trackingNumber'] ?? null;
-                $order->update([
-                    'xetux_order_id' => $xetuxOrder['id'] ?? null,
-                    'xetux_tracking_number' => $tracking,
-                ]);
-                if (is_string($tracking) && $tracking !== '') {
-                    Payment::where('order_id', $order->order_id)
-                        ->where(function ($query) {
-                            $query->whereNull('reference_number')->orWhere('reference_number', '');
-                        })
-                        ->update(['reference_number' => $tracking]);
-                }
-
                 return $order->fresh();
             });
 
             $order->load(['customer', 'orderItems.combo', 'orderItems.extra', 'orderItems.product']);
 
             return response()->json([
-                'message' => 'Orden creada y sincronizada con Xetux',
+                'message' => 'Orden creada. Queda pendiente hasta que se apruebe el pago.',
                 'data' => new OrderResource($order),
-                'xetux_send_url' => config('xetux.send_url'),
-                'xetux_payload' => $xetuxPayload,
             ], 201);
         } catch (RuntimeException $e) {
             return response()->json([
                 'message' => $e->getMessage(),
-                'xetux_send_url' => config('xetux.send_url'),
-                'xetux_payload' => $xetuxPayload,
             ], 422);
         } catch (\Throwable $e) {
             report($e);
@@ -237,9 +210,11 @@ class CheckoutOrderController extends Controller
                 $preferences['rollsConSesamo'] = $line['rollsConSesamo'];
                 $hasPreferences = true;
             }
-            if (array_key_exists('rollsConQuesoCremaCebollin', $line)) {
-                $preferences['rollsConQuesoCremaCebollin'] = $line['rollsConQuesoCremaCebollin'];
-                $hasPreferences = true;
+            foreach (['rollsConQuesoCrema', 'rollsConCebollin', 'rollsConQuesoCremaCebollin'] as $preferenceKey) {
+                if (array_key_exists($preferenceKey, $line)) {
+                    $preferences[$preferenceKey] = $line[$preferenceKey];
+                    $hasPreferences = true;
+                }
             }
             if ($hasPreferences) {
                 $rows[] = $preferences;

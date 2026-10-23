@@ -45,20 +45,21 @@ class XetuxCatalogueService
     }
 
     /**
-     * Base del catálogo sin IVA. Xetux debe recibir priceNetSecondary, no el precio con IVA.
+     * Base del catálogo sin IVA. A Xetux se envía priceNet, no el precio con IVA
+     * ni priceNetSecondary.
      *
      * @param  array<string, mixed>  $product
      */
     public function netPriceFromRaw(array $product): float
     {
+        $net = $product['priceNet'] ?? null;
+        if ($net !== null && $net !== '' && (float) $net > 0) {
+            return round((float) $net, 8);
+        }
+
         $secondary = $product['priceNetSecondary'] ?? null;
         if ($secondary !== null && $secondary !== '' && (float) $secondary > 0) {
             return round((float) $secondary, 2);
-        }
-
-        $net = $product['priceNet'] ?? null;
-        if ($net !== null && $net !== '' && (float) $net > 0) {
-            return round((float) $net, 2);
         }
 
         $withTax = $product['productSalePriceBaseWithTax'] ?? null;
@@ -72,9 +73,8 @@ class XetuxCatalogueService
     }
 
     /**
-     * Precio de venta con IVA para la web.
-     * priceNet trae la base a precisión completa (7 / 1.16) y así el REF queda exacto (2, 7, 22).
-     * Si solo existe priceNetSecondary, se usa esa base redondeada.
+     * Precio de la web: priceNet + IVA, siempre a 2 decimales.
+     * priceNet trae más decimales; ese valor completo, sin IVA, es el que va a Xetux.
      *
      * @param  array<string, mixed>  $product
      */
@@ -121,7 +121,7 @@ class XetuxCatalogueService
     }
 
     /**
-     * Base sin IVA (priceNetSecondary) para enviar el producto a Xetux.
+     * Base sin IVA (priceNet) para enviar el producto a Xetux.
      *
      * @param  array<string, mixed>|null  $catalogue
      */
@@ -138,7 +138,7 @@ class XetuxCatalogueService
             }
 
             if (array_key_exists('productSalePriceNet', $product) && $product['productSalePriceNet'] !== null && $product['productSalePriceNet'] !== '') {
-                return round((float) $product['productSalePriceNet'], 2);
+                return round((float) $product['productSalePriceNet'], 8);
             }
 
             return $this->netPriceFromRaw($product);
@@ -148,7 +148,7 @@ class XetuxCatalogueService
     }
 
     /**
-     * Sustituye el precio guardado por el del catálogo (ya con IVA) para la tienda.
+     * Adjunta los sabores del catálogo. El precio del extra es el guardado en el panel.
      *
      * @param  iterable<int, Extra>  $extras
      */
@@ -166,20 +166,11 @@ class XetuxCatalogueService
         }
 
         foreach ($list as $extra) {
-            if ($extra->isDrinkFamily()) {
-                $flavors = $this->flavorsForFamily((int) $extra->xetux_family_id, $catalogue);
-                $extra->flavorOptions = $flavors;
-                $min = collect($flavors)->min('price');
-                if ($min !== null) {
-                    $extra->price_eur = round((float) $min, 2);
-                }
+            if (! $extra->isDrinkFamily()) {
                 continue;
             }
 
-            $price = $this->salePriceForProductId((int) $extra->xetux_product_id, $catalogue);
-            if ($price !== null && $price > 0) {
-                $extra->price_eur = $price;
-            }
+            $extra->flavorOptions = $this->flavorsForFamily((int) $extra->xetux_family_id, $catalogue);
         }
     }
 
@@ -280,6 +271,7 @@ class XetuxCatalogueService
                         return [
                             'ingredientId' => (int) ($row['removableId'] ?? 0),
                             'ingredientName' => (string) ($removable['name'] ?? ''),
+                            'ingredientCode' => (string) ($removable['sku'] ?? $removable['code'] ?? ''),
                         ];
                     })->values()->all(),
                 ];
@@ -651,7 +643,7 @@ class XetuxCatalogueService
                 $name = trim((string) ($product['productName'] ?? ''));
                 $label = $description !== '' ? $description : $name;
                 $productId = (int) ($product['productId'] ?? 0);
-                $net = round((float) ($product['productSalePriceNet'] ?? $this->netPriceFromRaw($product)), 2);
+                $net = round((float) ($product['productSalePriceNet'] ?? $this->netPriceFromRaw($product)), 8);
                 $price = round((float) ($product['productSalePriceBaseWithTax'] ?? 0), 2);
                 $label = $this->drinkFlavorLabel($familyId, $label, $price, $productId);
 
@@ -682,20 +674,24 @@ class XetuxCatalogueService
             });
         })->values();
 
-        $counts = $items->countBy('label');
+        $unique = [];
+        foreach ($items->sortBy('product_id') as $item) {
+            $key = $this->normalizeCatalogLabel((string) $item['label']);
+            if ($key === '') {
+                $key = 'id-'.$item['product_id'];
+            }
+            if (isset($unique[$key])) {
+                continue;
+            }
+            $unique[$key] = $item;
+        }
 
-        return $items
-            ->map(function ($item) use ($counts) {
-                $label = $item['label'];
-                if (($counts[$label] ?? 0) > 1) {
-                    $suffix = $item['sku'] !== '' ? $item['sku'] : '#'.$item['product_id'];
-                    $label .= ' ('.$suffix.')';
-                }
-
+        return collect($unique)
+            ->map(function ($item) {
                 return [
                     'product_id' => $item['product_id'],
                     'item_id' => $item['item_id'],
-                    'name' => $label,
+                    'name' => $item['label'],
                     'sku' => $item['sku'],
                     'price' => $item['price'],
                     'net_price' => $item['net_price'],

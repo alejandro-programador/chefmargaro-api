@@ -288,6 +288,7 @@ class PaymentController extends Controller
         ]);
 
         $previousStatus = $payment->payment_status;
+        $orderBefore = $payment->order_id ? Order::find($payment->order_id) : null;
 
         $payment->update($request->only([
             'order_id',
@@ -305,6 +306,26 @@ class PaymentController extends Controller
         }
 
         $xetux = $this->xetuxPayloadForApprovedPayment($payment, $xetuxOrders);
+        $approving = $previousStatus !== 'completed' && $payment->payment_status === 'completed' && $payment->order_id;
+        $alreadySent = (bool) ($xetux['response']['already_sent'] ?? false);
+        $sendError = is_array($xetux['response'] ?? null) ? ($xetux['response']['error'] ?? null) : null;
+        if ($approving && ! $alreadySent && ($sendError || $xetux['payload_json'] === null || $xetux['tracking'] === null)) {
+            $payment->update(['payment_status' => $previousStatus]);
+            if ($orderBefore) {
+                Order::where('order_id', $orderBefore->order_id)->update([
+                    'payment_status' => $orderBefore->payment_status,
+                    'order_status' => $orderBefore->order_status,
+                ]);
+            }
+
+            return response()->json([
+                'message' => $sendError ?: 'No se pudo enviar la orden a Xetux. El pago sigue pendiente.',
+                'xetux_send_url' => config('xetux.send_url'),
+                'xetux_payload' => $xetux['payload_json'],
+                'xetux_response' => $xetux['response'],
+            ], 422);
+        }
+
         $payment->refresh();
         $payment->load(['order.customer', 'order.branch', 'branch', 'verifications']);
 

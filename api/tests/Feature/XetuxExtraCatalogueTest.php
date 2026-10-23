@@ -62,7 +62,7 @@ class XetuxExtraCatalogueTest extends TestCase
         ));
     }
 
-    public function test_web_price_uses_precise_net_and_xetux_price_uses_secondary(): void
+    public function test_web_price_adds_tax_to_price_net_and_xetux_receives_price_net(): void
     {
         $service = app(XetuxCatalogueService::class);
 
@@ -72,7 +72,7 @@ class XetuxExtraCatalogueTest extends TestCase
         ];
 
         $this->assertSame(2.0, $service->salePriceFromRaw($product));
-        $this->assertSame(1.72, $service->netPriceFromRaw($product));
+        $this->assertEqualsWithDelta(1.72413793, $service->netPriceFromRaw($product), 0.00000001);
 
         $shrimp = [
             'priceNet' => '6.03448276',
@@ -80,7 +80,7 @@ class XetuxExtraCatalogueTest extends TestCase
         ];
 
         $this->assertSame(7.0, $service->salePriceFromRaw($shrimp));
-        $this->assertSame(6.03, $service->netPriceFromRaw($shrimp));
+        $this->assertEqualsWithDelta(6.03448276, $service->netPriceFromRaw($shrimp), 0.00000001);
     }
 
     public function test_gateway_catalogue_maps_removable_ingredients(): void
@@ -96,6 +96,7 @@ class XetuxExtraCatalogueTest extends TestCase
         $this->assertNotNull($sesamo);
         $this->assertSame('SESAMO', $sesamo['ingredientList'][0]['ingredientName']);
         $this->assertSame(133, $sesamo['ingredientList'][0]['ingredientId']);
+        $this->assertSame('XMAT2512000080', $sesamo['ingredientList'][0]['ingredientCode']);
     }
 
     public function test_roll_combination_options_come_from_catalogue_categories(): void

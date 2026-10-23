@@ -60,6 +60,8 @@ class StoreCheckoutOrderRequest extends FormRequest
             'cart_lines.*.combinaciones.*.proteina' => ['nullable', 'string'],
             'cart_lines.*.combinaciones.*.complemento' => ['nullable', 'string'],
             'cart_lines.*.rollsConSesamo' => ['nullable', 'boolean'],
+            'cart_lines.*.rollsConQuesoCrema' => ['nullable', 'boolean'],
+            'cart_lines.*.rollsConCebollin' => ['nullable', 'boolean'],
             'cart_lines.*.rollsConQuesoCremaCebollin' => ['nullable', 'boolean'],
             'cart_lines.*.included_sauces' => ['nullable', 'array'],
             'cart_lines.*.included_sauces.*.product_name' => ['nullable', 'string', 'max:255'],

@@ -41,6 +41,21 @@ class DrinkFamilyExtraTest extends TestCase
         ]);
     }
 
+    public function test_admin_price_stays_when_a_flavor_is_cheaper(): void
+    {
+        $extra = Extra::create([
+            'title' => 'Té',
+            'price_eur' => 2,
+            'xetux_family_id' => 4,
+        ]);
+
+        app(XetuxCatalogueService::class)->applyDisplayedPrices(collect([$extra]));
+        $extra->refresh();
+
+        $this->assertSame('2.00', (string) $extra->price_eur);
+        $this->assertNotEmpty($extra->flavorOptions);
+    }
+
     public function test_family_flavors_list_products_and_disambiguate_duplicate_names(): void
     {
         $flavors = app(XetuxCatalogueService::class)->flavorsForFamily(2);
@@ -49,9 +64,14 @@ class DrinkFamilyExtraTest extends TestCase
             fn ($flavor) => str_contains($flavor['name'], 'AGUA NEVADA')
         )->values();
 
-        $this->assertCount(2, $nevada);
+        $this->assertCount(1, $nevada);
+        $this->assertSame('AGUA NEVADA 600 ML', $nevada[0]['name']);
+        $this->assertSame(1, $nevada[0]['product_id']);
         $this->assertSame('XPROD200001', $nevada[0]['sku']);
         $this->assertSame(1.0, $nevada[0]['price']);
+        $this->assertFalse(collect($flavors)->contains(
+            fn ($flavor) => str_contains($flavor['name'], 'XPROD') || str_contains($flavor['name'], 'XPBOD')
+        ));
         $this->assertTrue(collect($flavors)->contains(
             fn ($flavor) => $flavor['product_id'] === 2 && $flavor['name'] === 'AGUA MINALBA 600ML'
         ));
@@ -92,7 +112,7 @@ class DrinkFamilyExtraTest extends TestCase
 
         $this->assertSame(2, $body[0]['product']['id']);
         $this->assertSame('AGUA MINALBA 600ML', $body[0]['product']['name']);
-        $this->assertEquals(0.86, $body[0]['price']);
+        $this->assertEqualsWithDelta(0.86206897, $body[0]['price'], 0.00000001);
     }
 
     public function test_flavor_from_another_family_is_rejected(): void

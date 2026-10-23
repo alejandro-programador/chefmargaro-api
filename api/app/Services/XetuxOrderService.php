@@ -6,7 +6,6 @@ use App\Models\Combo;
 use App\Models\Customer;
 use App\Models\Extra;
 use App\Models\Order;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -169,10 +168,11 @@ class XetuxOrderService
                 );
             }
 
+            $product = $this->resolveCatalogProduct($xetuxProductId, (string) ($extraLine['name'] ?? 'Extra'), $context);
             $body[] = $this->nestedCatalogProduct(
-                $this->resolveCatalogProduct($xetuxProductId, (string) ($extraLine['name'] ?? 'Extra'), $context),
+                $product,
                 (int) ($extraLine['quantity'] ?? 1),
-                round((float) ($extraLine['unit_price'] ?? 0), 2)
+                $this->netPriceInsteadOfTaxed((int) ($product['id'] ?? $xetuxProductId), (float) ($extraLine['unit_price'] ?? 0))
             );
         }
 
@@ -181,10 +181,11 @@ class XetuxOrderService
             if ($xetuxProductId <= 0) {
                 continue;
             }
+            $product = $this->resolveCatalogProduct($xetuxProductId, (string) ($productLine['name'] ?? 'Producto'), $context);
             $body[] = $this->nestedCatalogProduct(
-                $this->resolveCatalogProduct($xetuxProductId, (string) ($productLine['name'] ?? 'Producto'), $context),
+                $product,
                 (int) ($productLine['quantity'] ?? 1),
-                round((float) ($productLine['unit_price'] ?? 0), 2)
+                $this->netPriceInsteadOfTaxed((int) ($product['id'] ?? $xetuxProductId), (float) ($productLine['unit_price'] ?? 0))
             );
         }
 
@@ -256,54 +257,6 @@ class XetuxOrderService
         }
 
         return implode(' | ', $parts);
-    }
-
-    /**
-     * @return array<int, array<string, mixed>>
-     */
-    protected function mapPreferenceAdditionals(
-        array $comboLine,
-        int $xetuxProductId,
-        Collection $ingredientsByProduct
-    ): array {
-        $additionals = [];
-        $ingredients = $ingredientsByProduct->get($xetuxProductId, collect());
-
-        if (
-            array_key_exists('rollsConSesamo', $comboLine)
-            && $comboLine['rollsConSesamo'] === false
-        ) {
-            $ing = $this->findIngredient($ingredients, ['SESAMO']);
-            if ($ing) {
-                $additionals[] = $this->ingredientToAdditional($ing, 0);
-            }
-        }
-
-        if (
-            array_key_exists('rollsConQuesoCremaCebollin', $comboLine)
-            && $comboLine['rollsConQuesoCremaCebollin'] === false
-        ) {
-            $ing = $this->findIngredient($ingredients, ['QUESO CREMA', 'CEBOLLIN']);
-            if ($ing) {
-                $additionals[] = $this->ingredientToAdditional($ing, 0);
-            }
-        }
-
-        return $additionals;
-    }
-
-    protected function findIngredient(Collection $ingredients, array $needles): ?array
-    {
-        foreach ($ingredients as $ing) {
-            $name = strtoupper((string) ($ing['ingredientName'] ?? ''));
-            foreach ($needles as $needle) {
-                if (str_contains($name, strtoupper($needle))) {
-                    return $ing;
-                }
-            }
-        }
-
-        return null;
     }
 
     /**
@@ -426,37 +379,6 @@ class XetuxOrderService
     }
 
     /**
-     * @param  array<string, mixed>  $ingredient
-     * @return array<string, mixed>
-     */
-    protected function ingredientToAdditional(array $ingredient, float $price): array
-    {
-        return [
-            'id' => (int) $ingredient['ingredientId'],
-            'name' => (string) $ingredient['ingredientName'],
-            'quantity' => 1.0,
-            'price' => $price,
-            'taxValue' => 0.0,
-        ];
-    }
-
-    protected function ingredientsIndexByProductId(): Collection
-    {
-        try {
-            $catalogue = $this->catalogue->fetchCatalogue();
-        } catch (RuntimeException) {
-            return collect();
-        }
-
-        return collect($catalogue['removibleIngredientList'] ?? [])
-            ->mapWithKeys(function ($row) {
-                $productId = (int) ($row['productId'] ?? 0);
-
-                return [$productId => collect($row['ingredientList'] ?? [])];
-            });
-    }
-
-    /**
      * Combo Xetux: el promo envuelve productos. Cada combinación es la pieza
      * de 10 rolls elegida, con textura y complemento. 10 ROLLS ESPECIALES
      * además lleva el adicional de proteína (SOLO ATUN, SOLO POLLO, etc.).
@@ -484,6 +406,7 @@ class XetuxOrderService
             'toppings' => [],
         ];
 
+        $preferenceNotes = implode(' ', $this->rollPreferencePhrases($comboLine));
         $nested = [];
         foreach ($comboLine['combinaciones'] ?? [] as $row) {
             if (! is_array($row)) {
@@ -502,7 +425,6 @@ class XetuxOrderService
                 continue;
             }
             $line = $this->nestedCatalogProduct($roll, (int) ($comboLine['quantity'] ?? 1), 0);
-            $preferenceNotes = implode(' ', $this->rollPreferencePhrases($comboLine));
             if ($preferenceNotes !== '') {
                 $line['notes'] = $preferenceNotes;
             }
@@ -520,16 +442,41 @@ class XetuxOrderService
             if ($additionals !== []) {
                 $line['additionals'] = $additionals;
             }
+            $remove = $this->rollRemoves(
+                $comboLine,
+                (int) ($roll['id'] ?? 0),
+                (int) ($comboProduct['id'] ?? 0),
+                $context
+            );
+            if ($remove !== []) {
+                $line['remove'] = $remove;
+            }
             $nested[] = $line;
         }
 
         $comboQty = max(1, (int) ($comboLine['quantity'] ?? 1));
         foreach ($this->toppingSelections($comboLine, $groups['toppings'] ?? []) as $selection) {
-            $nested[] = $this->nestedCatalogProduct(
+            $toppingLine = $this->nestedCatalogProduct(
                 $selection['product'],
                 $selection['quantity'] * $comboQty,
                 round((float) ($selection['product']['net_price'] ?? 0), 2)
             );
+            if ($preferenceNotes !== '') {
+                $toppingLine['notes'] = $preferenceNotes;
+            }
+            $nested[] = $toppingLine;
+        }
+
+        foreach ($this->shrimpRationSelections($groups['toppings'] ?? [], $context) as $selection) {
+            $rationLine = $this->nestedCatalogProduct(
+                $selection['product'],
+                $selection['quantity'] * $comboQty,
+                $selection['price']
+            );
+            if ($preferenceNotes !== '') {
+                $rationLine['notes'] = $preferenceNotes;
+            }
+            $nested[] = $rationLine;
         }
 
         foreach ($comboLine['included_sauces'] ?? [] as $sauce) {
@@ -545,7 +492,11 @@ class XetuxOrderService
             if ((int) ($product['id'] ?? 0) <= 0) {
                 continue;
             }
-            $nested[] = $this->nestedCatalogProduct($product, $qty, 0);
+            $sauceLine = $this->nestedCatalogProduct($product, $qty, 0);
+            if ($preferenceNotes !== '') {
+                $sauceLine['notes'] = $preferenceNotes;
+            }
+            $nested[] = $sauceLine;
         }
 
         $drink = $comboLine['included_drink'] ?? null;
@@ -553,7 +504,11 @@ class XetuxOrderService
             $product = $this->matchNamedProduct($groups['drinks'], (string) ($drink['product_name'] ?? $drink['name'] ?? ''))
                 ?? $this->resolveCatalogProduct((int) ($drink['xetux_product_id'] ?? 0), (string) ($drink['product_name'] ?? 'Bebida'), $context);
             if ((int) ($product['id'] ?? 0) > 0) {
-                $nested[] = $this->nestedCatalogProduct($product, 1, 0);
+                $drinkLine = $this->nestedCatalogProduct($product, 1, 0);
+                if ($preferenceNotes !== '') {
+                    $drinkLine['notes'] = $preferenceNotes;
+                }
+                $nested[] = $drinkLine;
             }
         }
 
@@ -566,7 +521,7 @@ class XetuxOrderService
             $nested[] = $this->nestedCatalogProduct(
                 $product,
                 (int) ($extraLine['quantity'] ?? 1),
-                round((float) ($extraLine['unit_price'] ?? 0), 2)
+                $this->netPriceInsteadOfTaxed((int) ($product['id'] ?? 0), (float) ($extraLine['unit_price'] ?? 0))
             );
         }
 
@@ -580,7 +535,7 @@ class XetuxOrderService
             ],
             'notes' => $this->comboLineNotes($comboLine),
             'quantity' => (int) ($comboLine['quantity'] ?? 1),
-            'price' => round((float) ($comboLine['unit_price'] ?? 0), 2),
+            'price' => $this->comboPriceForXetux($comboLine, (int) $comboProduct['id']),
             'products' => $nested,
         ];
     }
@@ -596,7 +551,7 @@ class XetuxOrderService
             return $notes;
         }
 
-        return trim($notes.' | '.implode(' | ', $extra), ' |');
+        return trim(implode(' | ', $extra).' | '.$notes, ' |');
     }
 
     /**
@@ -613,11 +568,12 @@ class XetuxOrderService
         if ($sesamo !== null) {
             $extra[] = $sesamo ? 'Con sésamo.' : 'Sin sésamo.';
         }
-        $cebollin = $this->preferenceBool($comboLine, 'rollsConQuesoCremaCebollin');
+        [$queso, $cebollin] = $this->creamAndChivePreferences($comboLine);
+        if ($queso !== null) {
+            $extra[] = $queso ? 'Con queso crema.' : 'Sin queso crema.';
+        }
         if ($cebollin !== null) {
-            $extra[] = $cebollin
-                ? 'Con cebollín y queso crema.'
-                : 'Sin cebollín y queso crema.';
+            $extra[] = $cebollin ? 'Con cebollín.' : 'Sin cebollín.';
         }
 
         return $extra;
@@ -649,6 +605,96 @@ class XetuxOrderService
         }
 
         return null;
+    }
+
+    /**
+     * Queso crema y cebollín se eligen por separado.
+     * Un pedido viejo con el flag combinado aplica el mismo valor a los dos.
+     *
+     * @param  array<string, mixed>  $comboLine
+     * @return array{0: ?bool, 1: ?bool}
+     */
+    protected function creamAndChivePreferences(array $comboLine): array
+    {
+        $queso = $this->preferenceBool($comboLine, 'rollsConQuesoCrema');
+        $cebollin = $this->preferenceBool($comboLine, 'rollsConCebollin');
+        if ($queso === null && $cebollin === null) {
+            $legacy = $this->preferenceBool($comboLine, 'rollsConQuesoCremaCebollin');
+            if ($legacy !== null) {
+                return [$legacy, $legacy];
+            }
+        }
+
+        return [$queso, $cebollin];
+    }
+
+    /**
+     * Aparato SIN de Xetux: si el combo va sin sésamo, sin queso crema o sin cebollín,
+     * ese producto removible viaja en `remove` del roll, debajo de additionals.
+     *
+     * @param  array<string, mixed>  $comboLine
+     * @param  array<string, mixed>  $context
+     * @return array<int, array{id: int, name: string, code: string}>
+     */
+    protected function rollRemoves(array $comboLine, int $rollProductId, int $comboProductId, array $context): array
+    {
+        $withoutSesamo = $this->preferenceBool($comboLine, 'rollsConSesamo') === false;
+        [$queso, $cebollin] = $this->creamAndChivePreferences($comboLine);
+        $withoutQueso = $queso === false;
+        $withoutCebollin = $cebollin === false;
+        if (! $withoutSesamo && ! $withoutQueso && ! $withoutCebollin) {
+            return [];
+        }
+
+        $candidates = is_array($context['removables'] ?? null) ? $context['removables'] : [];
+        if ($candidates === []) {
+            $linked = $context['removablesByProductId'] ?? [];
+            if (! is_array($linked)) {
+                $linked = [];
+            }
+            if (isset($linked[$rollProductId]) && is_array($linked[$rollProductId]) && $linked[$rollProductId] !== []) {
+                $candidates = $linked[$rollProductId];
+            } elseif (isset($linked[$comboProductId]) && is_array($linked[$comboProductId]) && $linked[$comboProductId] !== []) {
+                $candidates = $linked[$comboProductId];
+            } else {
+                foreach ($linked as $items) {
+                    if (! is_array($items)) {
+                        continue;
+                    }
+                    foreach ($items as $item) {
+                        $candidates[] = $item;
+                    }
+                }
+            }
+        }
+
+        $remove = [];
+        foreach ($candidates as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+            $name = $this->normalizeLabel((string) ($item['name'] ?? ''));
+            $isSesamo = str_contains($name, 'SESAMO');
+            $isQueso = str_contains($name, 'QUESO');
+            $isCebollin = str_contains($name, 'CEBOLLIN');
+            $matches = ($withoutSesamo && $isSesamo)
+                || ($withoutQueso && $isQueso)
+                || ($withoutCebollin && $isCebollin);
+            if (! $matches) {
+                continue;
+            }
+            $id = (int) ($item['id'] ?? 0);
+            if ($id <= 0 || isset($remove[$id])) {
+                continue;
+            }
+            $remove[$id] = [
+                'id' => $id,
+                'name' => (string) ($item['name'] ?? ''),
+                'code' => (string) ($item['code'] ?? $item['sku'] ?? ''),
+            ];
+        }
+
+        return array_values($remove);
     }
 
     /**
@@ -730,6 +776,55 @@ class XetuxOrderService
     }
 
     /**
+     * La ración de camarones del combo (TOPPING Y RACIONES) llega con precio 0.
+     * Se envía con el priceNet de la ración vendible del catálogo.
+     *
+     * @param  array<int, array<string, mixed>>  $toppingProducts
+     * @param  array<string, mixed>  $context
+     * @return array<int, array{product: array<string, mixed>, quantity: int, price: float}>
+     */
+    protected function shrimpRationSelections(array $toppingProducts, array $context): array
+    {
+        $pricedNet = 0.0;
+        foreach ($context['productsById'] ?? [] as $product) {
+            if (! is_array($product) || ! $this->isShrimpRationLabel($product)) {
+                continue;
+            }
+            $net = round((float) ($product['net_price'] ?? 0), 8);
+            if ($net > $pricedNet) {
+                $pricedNet = $net;
+            }
+        }
+
+        $selections = [];
+        foreach ($toppingProducts as $product) {
+            if (! is_array($product) || ! $this->isShrimpRationLabel($product)) {
+                continue;
+            }
+            $ownNet = round((float) ($product['net_price'] ?? 0), 8);
+            $selections[] = [
+                'product' => $product,
+                'quantity' => 1,
+                'price' => $ownNet > 0 ? $ownNet : $pricedNet,
+            ];
+        }
+
+        return $selections;
+    }
+
+    /**
+     * @param  array<string, mixed>  $product
+     */
+    protected function isShrimpRationLabel(array $product): bool
+    {
+        $text = $this->normalizeLabel(trim(
+            (string) ($product['description'] ?? '').' '.(string) ($product['name'] ?? '')
+        ));
+
+        return str_contains($text, 'RACION') && str_contains($text, 'CAMARON');
+    }
+
+    /**
      * @param  array<string, mixed>  $comboLine
      */
     protected function rollPieceCount(array $comboLine): int
@@ -753,12 +848,11 @@ class XetuxOrderService
     }
 
     /**
-     * El recargo de "todos con crunch" está en el precio de la web (ya con IVA).
-     * A Xetux se suma solo la base de ese recargo.
+     * Recargo de "todos con crunch" tal como lo muestra la web (con IVA).
      *
      * @param  array<string, mixed>  $comboLine
      */
-    protected function toppingSurchargeNet(array $comboLine): float
+    protected function toppingSurchargeGross(array $comboLine): float
     {
         $gross = 0.0;
         foreach ($comboLine['combinaciones'] ?? [] as $row) {
@@ -775,6 +869,13 @@ class XetuxOrderService
                 $gross += (float) str_replace(',', '.', $match[1]);
             }
         }
+
+        return round($gross, 2);
+    }
+
+    protected function toppingSurchargeNet(array $comboLine): float
+    {
+        $gross = $this->toppingSurchargeGross($comboLine);
         if ($gross <= 0) {
             return 0.0;
         }
@@ -995,12 +1096,14 @@ class XetuxOrderService
     protected function nestedCatalogProduct(array $product, int $quantity, float $price): array
     {
         $id = (int) ($product['id'] ?? 0);
+        $description = trim((string) ($product['description'] ?? ''));
+        $name = $description !== '' ? $description : (string) ($product['name'] ?? 'Producto');
 
         return [
             'id' => $id,
             'product' => [
                 'id' => $id,
-                'name' => (string) ($product['name'] ?? 'Producto'),
+                'name' => $name,
                 'code' => (string) ($product['sku'] ?? ''),
                 'promo' => (bool) ($product['combo'] ?? false),
             ],
@@ -1020,6 +1123,8 @@ class XetuxOrderService
             'additionalsByName' => [],
             'categoryByAdditionalId' => [],
             'promotions' => [],
+            'removablesByProductId' => [],
+            'removables' => [],
         ];
 
         try {
@@ -1045,13 +1150,18 @@ class XetuxOrderService
             if ($id <= 0) {
                 continue;
             }
+            $rawName = trim((string) ($product['name'] ?? ''));
+            $rawDescription = trim((string) ($product['description'] ?? ''));
+            // En Xetux el nombre repetido (TOPPING DINAMITA 60 GR) no identifica el producto.
+            // La descripción es la del catálogo: crunch, ensalada dinamita o la ración.
+            $label = $rawDescription !== '' ? $rawDescription : $rawName;
             $productsById[$id] = [
                 'id' => $id,
-                'name' => (string) ($product['name'] ?? ''),
-                'description' => (string) ($product['description'] ?? ''),
+                'name' => $label,
+                'description' => $rawDescription !== '' ? $rawDescription : $rawName,
                 'sku' => (string) ($product['sku'] ?? ''),
                 'combo' => filter_var($product['combo'] ?? false, FILTER_VALIDATE_BOOLEAN),
-                'net_price' => round((float) ($product['priceNetSecondary'] ?? $product['priceNet'] ?? 0), 2),
+                'net_price' => round((float) ($product['priceNet'] ?? $product['priceNetSecondary'] ?? 0), 8),
             ];
         }
 
@@ -1119,11 +1229,71 @@ class XetuxOrderService
             $promotions[$parentId][$bucket][] = $product;
         }
 
+        $removableIndex = $this->catalogueRemovableIndex($catalogue, is_array($data) ? $data : []);
+
         return [
             'productsById' => $productsById,
             'additionalsByName' => $additionalsByName,
             'categoryByAdditionalId' => $categoryByAdditionalId,
             'promotions' => $promotions,
+            'removablesByProductId' => $removableIndex['removablesByProductId'],
+            'removables' => $removableIndex['removables'],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $catalogue
+     * @param  array<string, mixed>  $data
+     * @return array{removablesByProductId: array<int, array<int, array{id: int, name: string, code: string}>>, removables: array<int, array{id: int, name: string, code: string}>}
+     */
+    protected function catalogueRemovableIndex(array $catalogue, array $data): array
+    {
+        $byId = [];
+        $nested = is_array($catalogue['data'] ?? null) ? $catalogue['data'] : [];
+        foreach ($data['removables'] ?? $nested['removables'] ?? $catalogue['removables'] ?? [] as $removable) {
+            if (! is_array($removable)) {
+                continue;
+            }
+            $id = (int) ($removable['id'] ?? 0);
+            if ($id <= 0) {
+                continue;
+            }
+            $byId[$id] = [
+                'id' => $id,
+                'name' => (string) ($removable['name'] ?? ''),
+                'code' => (string) ($removable['sku'] ?? $removable['code'] ?? ''),
+            ];
+        }
+
+        $byProduct = [];
+        foreach ($catalogue['removibleIngredientList'] ?? [] as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $productId = (int) ($row['productId'] ?? 0);
+            if ($productId <= 0) {
+                continue;
+            }
+            foreach ($row['ingredientList'] ?? [] as $ingredient) {
+                if (! is_array($ingredient)) {
+                    continue;
+                }
+                $id = (int) ($ingredient['ingredientId'] ?? 0);
+                if ($id <= 0) {
+                    continue;
+                }
+                $known = $byId[$id] ?? null;
+                $byProduct[$productId][] = [
+                    'id' => $id,
+                    'name' => (string) ($ingredient['ingredientName'] ?? $known['name'] ?? ''),
+                    'code' => (string) ($ingredient['ingredientCode'] ?? $known['code'] ?? ''),
+                ];
+            }
+        }
+
+        return [
+            'removablesByProductId' => $byProduct,
+            'removables' => array_values($byId),
         ];
     }
 
@@ -1183,12 +1353,9 @@ class XetuxOrderService
                     if (is_string($combo->name) && $combo->name !== '') {
                         $line['name'] = $combo->name;
                     }
-                    $net = $this->catalogNetPrice((int) $combo->xetux_product_id);
-                    if ($net !== null && $net > 0) {
-                        $line['unit_price'] = round($net + $this->toppingSurchargeNet($line), 2);
-                    }
+                    $line['unit_price'] = $this->comboPriceForXetux($line, (int) $combo->xetux_product_id);
                 }
-                foreach (['rollsConSesamo', 'rollsConQuesoCremaCebollin'] as $preferenceKey) {
+                foreach (['rollsConSesamo', 'rollsConQuesoCrema', 'rollsConCebollin', 'rollsConQuesoCremaCebollin'] as $preferenceKey) {
                     $flag = $this->preferenceBool($line, $preferenceKey);
                     if ($flag === null) {
                         unset($line[$preferenceKey]);
@@ -1209,10 +1376,10 @@ class XetuxOrderService
                 } elseif ($extra) {
                     $line['xetux_product_id'] = $extra->xetux_product_id;
                     $line['xetux_item_id'] = $extra->xetux_item_id;
-                    $catalogPrice = $this->catalogNetPrice((int) $extra->xetux_product_id);
-                    if ($catalogPrice !== null && $catalogPrice > 0) {
-                        $line['unit_price'] = $catalogPrice;
-                    }
+                    $line['unit_price'] = $this->netPriceInsteadOfTaxed(
+                        (int) $extra->xetux_product_id,
+                        (float) ($line['unit_price'] ?? 0)
+                    );
                 }
             }
 
@@ -1285,8 +1452,10 @@ class XetuxOrderService
                 if (array_key_exists('rollsConSesamo', $preferences)) {
                     $comboLine['rollsConSesamo'] = $preferences['rollsConSesamo'];
                 }
-                if (array_key_exists('rollsConQuesoCremaCebollin', $preferences)) {
-                    $comboLine['rollsConQuesoCremaCebollin'] = $preferences['rollsConQuesoCremaCebollin'];
+                foreach (['rollsConQuesoCrema', 'rollsConCebollin', 'rollsConQuesoCremaCebollin'] as $preferenceKey) {
+                    if (array_key_exists($preferenceKey, $preferences)) {
+                        $comboLine[$preferenceKey] = $preferences[$preferenceKey];
+                    }
                 }
                 $lines[] = $comboLine;
                 continue;
@@ -1358,10 +1527,13 @@ class XetuxOrderService
             $line['xetux_product_id'] = (int) $flavor['product_id'];
             $line['xetux_item_id'] = (int) $flavor['item_id'];
             $line['name'] = trim($title.' — '.$flavor['name']);
-            $net = $flavor['net_price'] ?? null;
-            $line['unit_price'] = $net !== null && (float) $net > 0
-                ? round((float) $net, 2)
-                : round((float) ($flavor['price'] ?? 0), 2);
+            $line['unit_price'] = $this->netPriceInsteadOfTaxed(
+                (int) $flavor['product_id'],
+                (float) ($flavor['price'] ?? $line['unit_price'] ?? 0)
+            );
+            if ((float) ($flavor['net_price'] ?? 0) > 0) {
+                $line['unit_price'] = round((float) $flavor['net_price'], 8);
+            }
         }
 
         $line['flavor'] = [
@@ -1369,7 +1541,7 @@ class XetuxOrderService
             'product_name' => (string) ($flavor['name'] ?? $line['name'] ?? $title),
             'xetux_product_id' => (int) ($line['xetux_product_id'] ?? $selectedId),
             'xetux_item_id' => (int) ($line['xetux_item_id'] ?? 0) ?: null,
-            'unit_price' => round((float) ($line['unit_price'] ?? 0), 2),
+            'unit_price' => round((float) ($line['unit_price'] ?? 0), 8),
         ];
 
         return $line;
@@ -1428,8 +1600,10 @@ class XetuxOrderService
                 if (array_key_exists('rollsConSesamo', $row)) {
                     $preferences['rollsConSesamo'] = $row['rollsConSesamo'];
                 }
-                if (array_key_exists('rollsConQuesoCremaCebollin', $row)) {
-                    $preferences['rollsConQuesoCremaCebollin'] = $row['rollsConQuesoCremaCebollin'];
+                foreach (['rollsConQuesoCrema', 'rollsConCebollin', 'rollsConQuesoCremaCebollin'] as $preferenceKey) {
+                    if (array_key_exists($preferenceKey, $row)) {
+                        $preferences[$preferenceKey] = $row[$preferenceKey];
+                    }
                 }
                 continue;
             }
@@ -1468,5 +1642,68 @@ class XetuxOrderService
         } catch (RuntimeException) {
             return null;
         }
+    }
+
+    /**
+     * El carrito trae el precio de la web (priceNet + IVA, a 2 decimales).
+     * Si ese monto es el de venta, a Xetux sale priceNet, sin IVA.
+     */
+    protected function netPriceInsteadOfTaxed(int $productId, float $unitPrice): float
+    {
+        $net = $this->catalogNetPrice($productId);
+        if ($net === null || $net <= 0) {
+            return round($unitPrice, 2);
+        }
+
+        $sale = null;
+        try {
+            $sale = $this->catalogue->salePriceForProductId($productId);
+        } catch (RuntimeException) {
+            $sale = null;
+        }
+
+        if ($sale !== null && $sale > 0 && abs($unitPrice - $sale) <= 0.05) {
+            return round($net, 8);
+        }
+
+        if ($unitPrice <= 0 || abs($unitPrice - $net) <= 0.05) {
+            return round($net, 8);
+        }
+
+        return round($unitPrice, 2);
+    }
+
+    /**
+     * Precio del combo para Xetux: priceNet más el recargo de topping, sin IVA.
+     *
+     * @param  array<string, mixed>  $comboLine
+     */
+    protected function comboPriceForXetux(array $comboLine, int $productId): float
+    {
+        $unitPrice = round((float) ($comboLine['unit_price'] ?? 0), 2);
+        $surcharge = $this->toppingSurchargeNet($comboLine);
+        $grossSurcharge = $this->toppingSurchargeGross($comboLine);
+        $net = $this->catalogNetPrice($productId);
+        if ($net === null || $net <= 0) {
+            return $unitPrice;
+        }
+
+        $withSurcharge = round($net + $surcharge, 8);
+        $sale = null;
+        try {
+            $sale = $this->catalogue->salePriceForProductId($productId);
+        } catch (RuntimeException) {
+            $sale = null;
+        }
+
+        $webTotal = $sale !== null ? round($sale + $grossSurcharge, 2) : null;
+        if ($webTotal !== null && abs($unitPrice - $webTotal) <= 0.05) {
+            return $withSurcharge;
+        }
+        if (abs($unitPrice - $withSurcharge) <= 0.05 || abs($unitPrice - $net) <= 0.05) {
+            return $withSurcharge;
+        }
+
+        return $unitPrice;
     }
 }

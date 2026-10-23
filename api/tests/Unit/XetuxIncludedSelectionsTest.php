@@ -252,8 +252,321 @@ class XetuxIncludedSelectionsTest extends TestCase
 
         $products = collect($line['products']);
         $this->assertSame(2, $products->where('id', 87)->first()['quantity']);
+        $this->assertSame('TOPPING CAMARON CRUNCH PICK UP 80 GRAMOS', $products->where('id', 87)->first()['product']['name']);
         $this->assertSame(3, $products->where('id', 54)->first()['quantity']);
         $this->assertStringContainsString('Sin sésamo.', $products->first()['notes']);
-        $this->assertStringContainsString('Con cebollín y queso crema.', $line['notes']);
+        $this->assertStringContainsString('Sin sésamo.', $products->where('id', 87)->first()['notes']);
+        $this->assertStringContainsString('Con queso crema.', $line['notes']);
+        $this->assertStringContainsString('Con cebollín.', $line['notes']);
+    }
+
+    public function test_shrimp_ration_uses_priced_catalog_product_when_promo_price_is_zero(): void
+    {
+        $service = new XetuxOrderService(new XetuxCatalogueService);
+        $ration = [
+            'id' => 52,
+            'name' => 'RACION 250GR CAMARONES',
+            'description' => 'RACION 250GR CAMARONES',
+            'sku' => 'XPRO2509000008',
+            'combo' => false,
+            'net_price' => 0,
+        ];
+        $priced = [
+            'id' => 24,
+            'name' => 'RACION DE CAMARON 300GR',
+            'description' => 'RACION DE CAMARON 300GR',
+            'sku' => 'XPROD200034',
+            'combo' => false,
+            'net_price' => 6.03,
+        ];
+
+        $line = $service->mapComboBodyLine([
+            'xetux_product_id' => 51,
+            'name' => 'Combo Mix 40 Rolls',
+            'quantity' => 1,
+            'unit_price' => 24.14,
+            'combinaciones' => [],
+        ], [], [
+            'productsById' => [51 => ['id' => 51, 'name' => 'COMBO MIX', 'sku' => 'XPROM', 'combo' => true], 24 => $priced, 52 => $ration],
+            'additionalsByName' => [],
+            'categoryByAdditionalId' => [],
+            'promotions' => [
+                51 => [
+                    'rolls' => [],
+                    'sauces' => [],
+                    'drinks' => [],
+                    'toppings' => [$ration],
+                ],
+            ],
+        ]);
+
+        $sent = collect($line['products'])->firstWhere('id', 52);
+        $this->assertNotNull($sent);
+        $this->assertSame(6.03, $sent['price']);
+        $this->assertSame('RACION 250GR CAMARONES', $sent['product']['name']);
+    }
+
+    public function test_roll_without_sesamo_or_cream_cheese_sends_remove_under_additionals(): void
+    {
+        $service = new XetuxOrderService(new XetuxCatalogueService);
+        $roll = [
+            'id' => 42,
+            'name' => '10 ROLLS ESPECIALES',
+            'sku' => 'XPRO2509000004',
+            'combo' => false,
+        ];
+        $sauce = [
+            'id' => 123,
+            'name' => 'SOYA',
+            'sku' => 'XPRO2607000137',
+            'combo' => false,
+        ];
+
+        $line = $service->mapComboBodyLine([
+            'xetux_product_id' => 46,
+            'name' => 'COMBO PEQUENIN 10 ROLSS',
+            'quantity' => 1,
+            'unit_price' => 7,
+            'combinaciones' => [[
+                'textura' => 'FRIOS',
+                'roll' => '10 ROLLS ESPECIALES',
+                'roll_product_id' => 42,
+                'proteina' => 'SOLO ATUN',
+                'complemento' => 'SOLO PLATANO',
+            ]],
+            'included_sauces' => [[
+                'product_name' => 'SOYA',
+                'quantity' => 1,
+                'xetux_product_id' => 123,
+            ]],
+            'rollsConSesamo' => '0',
+            'rollsConQuesoCremaCebollin' => '0',
+        ], [], $this->removableContext($roll, $sauce, [
+            42 => [
+                ['id' => 133, 'name' => 'SESAMO', 'code' => 'XMAT2512000080'],
+                ['id' => 134, 'name' => 'QUESO CREMA', 'code' => 'XMAT2512000081'],
+                ['id' => 135, 'name' => 'CEBOLLIN', 'code' => 'XMAT2512000082'],
+                ['id' => 136, 'name' => 'WASABI', 'code' => 'XMAT2512000083'],
+            ],
+        ]));
+
+        $rollLine = $line['products'][0];
+        $this->assertSame(['FRIOS', 'SOLO ATUN', 'SOLO PLATANO'], collect($rollLine['additionals'])->pluck('name')->all());
+        $this->assertSame([
+            ['id' => 133, 'name' => 'SESAMO', 'code' => 'XMAT2512000080'],
+            ['id' => 134, 'name' => 'QUESO CREMA', 'code' => 'XMAT2512000081'],
+            ['id' => 135, 'name' => 'CEBOLLIN', 'code' => 'XMAT2512000082'],
+        ], $rollLine['remove']);
+        $this->assertArrayNotHasKey('remove', $line['products'][1]);
+    }
+
+    public function test_roll_without_only_cream_cheese_or_only_chives_sends_that_removable(): void
+    {
+        $service = new XetuxOrderService(new XetuxCatalogueService);
+        $roll = [
+            'id' => 42,
+            'name' => '10 ROLLS ESPECIALES',
+            'sku' => 'XPRO2509000004',
+            'combo' => false,
+        ];
+        $context = $this->removableContext($roll, null, [
+            42 => [
+                ['id' => 94, 'name' => 'QUESO CREMA', 'code' => 'XMAT2511000014'],
+                ['id' => 218, 'name' => 'CEBOLLIN (CORTADO)', 'code' => 'XMAT2602000214'],
+                ['id' => 133, 'name' => 'SESAMO', 'code' => 'XMAT2512000080'],
+            ],
+        ]);
+        $base = [
+            'xetux_product_id' => 46,
+            'name' => 'COMBO PEQUENIN 10 ROLSS',
+            'quantity' => 1,
+            'unit_price' => 7,
+            'combinaciones' => [[
+                'textura' => 'FRIOS',
+                'roll' => '10 ROLLS ESPECIALES',
+                'roll_product_id' => 42,
+            ]],
+            'rollsConSesamo' => true,
+        ];
+
+        $withoutCream = $service->mapComboBodyLine(array_merge($base, [
+            'rollsConQuesoCrema' => false,
+            'rollsConCebollin' => true,
+        ]), [], $context);
+        $withoutChives = $service->mapComboBodyLine(array_merge($base, [
+            'rollsConQuesoCrema' => true,
+            'rollsConCebollin' => false,
+        ]), [], $context);
+
+        $this->assertSame([
+            ['id' => 94, 'name' => 'QUESO CREMA', 'code' => 'XMAT2511000014'],
+        ], $withoutCream['products'][0]['remove']);
+        $this->assertSame([
+            ['id' => 218, 'name' => 'CEBOLLIN (CORTADO)', 'code' => 'XMAT2602000214'],
+        ], $withoutChives['products'][0]['remove']);
+    }
+
+    public function test_sesamo_remove_comes_from_the_catalog_list_even_if_it_is_not_linked_to_the_roll(): void
+    {
+        $service = new XetuxOrderService(new XetuxCatalogueService);
+        $roll = [
+            'id' => 42,
+            'name' => '10 ROLLS ESPECIALES',
+            'sku' => 'XPRO2509000004',
+            'combo' => false,
+        ];
+        $context = $this->removableContext($roll, null, [
+            42 => [
+                ['id' => 94, 'name' => 'QUESO CREMA', 'code' => 'XMAT2511000014'],
+                ['id' => 218, 'name' => 'CEBOLLIN (CORTADO)', 'code' => 'XMAT2602000214'],
+            ],
+            24 => [
+                ['id' => 133, 'name' => 'SESAMO', 'code' => 'XMAT2512000080'],
+            ],
+        ]);
+        $context['removables'] = [
+            ['id' => 133, 'name' => 'SESAMO', 'code' => 'XMAT2512000080'],
+            ['id' => 203, 'name' => 'ADEREZO E', 'code' => 'XSUB2512000032'],
+            ['id' => 94, 'name' => 'QUESO CREMA', 'code' => 'XMAT2511000014'],
+            ['id' => 218, 'name' => 'CEBOLLIN (CORTADO)', 'code' => 'XMAT2602000214'],
+        ];
+
+        $line = $service->mapComboBodyLine([
+            'xetux_product_id' => 46,
+            'name' => 'COMBO PEQUENIN 10 ROLSS',
+            'quantity' => 1,
+            'unit_price' => 7,
+            'combinaciones' => [[
+                'textura' => 'FRIOS',
+                'roll' => '10 ROLLS ESPECIALES',
+                'roll_product_id' => 42,
+                'proteina' => 'SOLO ATUN',
+                'complemento' => 'SOLO PLATANO',
+            ]],
+            'rollsConSesamo' => false,
+            'rollsConQuesoCrema' => false,
+            'rollsConCebollin' => true,
+        ], [], $context);
+
+        $this->assertSame([
+            ['id' => 133, 'name' => 'SESAMO', 'code' => 'XMAT2512000080'],
+            ['id' => 94, 'name' => 'QUESO CREMA', 'code' => 'XMAT2511000014'],
+        ], $line['products'][0]['remove']);
+        $this->assertSame(
+            ['additionals', 'remove'],
+            array_values(array_filter(
+                array_keys($line['products'][0]),
+                fn ($key) => in_array($key, ['additionals', 'remove'], true)
+            ))
+        );
+    }
+
+    public function test_roll_with_sesamo_and_cream_cheese_omits_remove(): void
+    {
+        $service = new XetuxOrderService(new XetuxCatalogueService);
+        $roll = [
+            'id' => 42,
+            'name' => '10 ROLLS ESPECIALES',
+            'sku' => 'XPRO2509000004',
+            'combo' => false,
+        ];
+
+        $line = $service->mapComboBodyLine([
+            'xetux_product_id' => 46,
+            'name' => 'COMBO PEQUENIN 10 ROLSS',
+            'quantity' => 1,
+            'unit_price' => 7,
+            'combinaciones' => [[
+                'textura' => 'FRIOS',
+                'roll' => '10 ROLLS ESPECIALES',
+                'roll_product_id' => 42,
+                'proteina' => 'SOLO ATUN',
+                'complemento' => 'SOLO PLATANO',
+            ]],
+            'rollsConSesamo' => true,
+            'rollsConQuesoCremaCebollin' => true,
+        ], [], $this->removableContext($roll, null, [
+            42 => [
+                ['id' => 133, 'name' => 'SESAMO', 'code' => 'XMAT2512000080'],
+                ['id' => 134, 'name' => 'QUESO CREMA', 'code' => 'XMAT2512000081'],
+                ['id' => 135, 'name' => 'CEBOLLIN', 'code' => 'XMAT2512000082'],
+            ],
+        ]));
+
+        $this->assertArrayNotHasKey('remove', $line['products'][0]);
+    }
+
+    public function test_remove_uses_combo_removables_when_the_roll_has_none(): void
+    {
+        $service = new XetuxOrderService(new XetuxCatalogueService);
+        $roll = [
+            'id' => 42,
+            'name' => '10 ROLLS ESPECIALES',
+            'sku' => 'XPRO2509000004',
+            'combo' => false,
+        ];
+
+        $line = $service->mapComboBodyLine([
+            'xetux_product_id' => 46,
+            'name' => 'COMBO PEQUENIN 10 ROLSS',
+            'quantity' => 1,
+            'unit_price' => 7,
+            'combinaciones' => [[
+                'textura' => 'FRIOS',
+                'roll' => '10 ROLLS ESPECIALES',
+                'roll_product_id' => 42,
+            ]],
+            'rollsConSesamo' => false,
+            'rollsConQuesoCremaCebollin' => true,
+        ], [], $this->removableContext($roll, null, [
+            46 => [
+                ['id' => 133, 'name' => 'SESAMO', 'code' => 'XMAT2512000080'],
+                ['id' => 135, 'name' => 'CEBOLLIN', 'code' => 'XMAT2512000082'],
+            ],
+        ]));
+
+        $this->assertSame([
+            ['id' => 133, 'name' => 'SESAMO', 'code' => 'XMAT2512000080'],
+        ], $line['products'][0]['remove']);
+    }
+
+    /**
+     * @param  array<string, mixed>  $roll
+     * @param  array<string, mixed>|null  $sauce
+     * @param  array<int, array<int, array<string, mixed>>>  $removablesByProductId
+     * @return array<string, mixed>
+     */
+    private function removableContext(array $roll, ?array $sauce, array $removablesByProductId): array
+    {
+        $products = [
+            46 => ['id' => 46, 'name' => 'COMBO PEQUENIN 10 ROLSS', 'sku' => 'XPROM2509000004', 'combo' => true],
+            42 => $roll,
+        ];
+        if ($sauce !== null) {
+            $products[(int) $sauce['id']] = $sauce;
+        }
+
+        return [
+            'productsById' => $products,
+            'additionalsByName' => [
+                'FRIOS' => ['id' => '1', 'name' => 'FRIOS', 'sku' => 'XMOD2509000001'],
+                'SOLO ATUN' => ['id' => '3', 'name' => 'SOLO ATUN', 'sku' => 'XMOD2509000005'],
+                'SOLO PLATANO' => ['id' => '9', 'name' => 'SOLO PLATANO', 'sku' => 'XMOD2509000009'],
+            ],
+            'categoryByAdditionalId' => [
+                '1' => ['id' => 1, 'name' => 'TEXTURA'],
+                '3' => ['id' => 2, 'name' => 'PROTEINA ROLLS ESPECIALES'],
+                '9' => ['id' => 3, 'name' => 'COMPLEMENTOS'],
+            ],
+            'promotions' => [
+                46 => [
+                    'rolls' => [$roll],
+                    'sauces' => $sauce ? [$sauce] : [],
+                    'drinks' => [],
+                    'toppings' => [],
+                ],
+            ],
+            'removablesByProductId' => $removablesByProductId,
+        ];
     }
 }
