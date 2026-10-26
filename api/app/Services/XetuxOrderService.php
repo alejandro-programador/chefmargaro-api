@@ -247,8 +247,15 @@ class XetuxOrderService
             $p = trim((string) ($row['proteina'] ?? ''));
             $c = trim((string) ($row['complemento'] ?? ''));
             $includeProtein = $roll === '' || $this->isEspecialesRollName($roll);
+            $toppings = [];
+            if ($this->preferenceBool($row, 'topping_crunch') === true) {
+                $toppings[] = 'topping crunch';
+            }
+            if ($this->preferenceBool($row, 'topping_ensalada') === true) {
+                $toppings[] = 'topping ensalada';
+            }
             $bits = array_values(array_filter(
-                [$t, $roll, $includeProtein ? $p : '', $c],
+                [$t, $roll, $includeProtein ? $p : '', $c, $toppings !== [] ? implode(' + ', $toppings) : ''],
                 fn ($value) => $value !== ''
             ));
             if ($bits !== []) {
@@ -407,6 +414,9 @@ class XetuxOrderService
         ];
 
         $preferenceNotes = implode(' ', $this->rollPreferencePhrases($comboLine));
+        $sharedNotes = $this->comboHasColdRolls($comboLine)
+            ? $preferenceNotes
+            : $this->withoutSesamePhrase($preferenceNotes);
         $nested = [];
         foreach ($comboLine['combinaciones'] ?? [] as $row) {
             if (! is_array($row)) {
@@ -425,8 +435,11 @@ class XetuxOrderService
                 continue;
             }
             $line = $this->nestedCatalogProduct($roll, (int) ($comboLine['quantity'] ?? 1), 0);
-            if ($preferenceNotes !== '') {
-                $line['notes'] = $preferenceNotes;
+            $rowNotes = $this->isColdTexture((string) ($row['textura'] ?? ''))
+                ? $preferenceNotes
+                : $this->withoutSesamePhrase($preferenceNotes);
+            if ($rowNotes !== '') {
+                $line['notes'] = $rowNotes;
             }
             $additionals = [];
             $modifierFields = ['textura', 'complemento'];
@@ -446,7 +459,8 @@ class XetuxOrderService
                 $comboLine,
                 (int) ($roll['id'] ?? 0),
                 (int) ($comboProduct['id'] ?? 0),
-                $context
+                $context,
+                $row
             );
             if ($remove !== []) {
                 $line['remove'] = $remove;
@@ -461,8 +475,8 @@ class XetuxOrderService
                 $selection['quantity'] * $comboQty,
                 round((float) ($selection['product']['net_price'] ?? 0), 2)
             );
-            if ($preferenceNotes !== '') {
-                $toppingLine['notes'] = $preferenceNotes;
+            if ($sharedNotes !== '') {
+                $toppingLine['notes'] = $sharedNotes;
             }
             $nested[] = $toppingLine;
         }
@@ -473,8 +487,8 @@ class XetuxOrderService
                 $selection['quantity'] * $comboQty,
                 $selection['price']
             );
-            if ($preferenceNotes !== '') {
-                $rationLine['notes'] = $preferenceNotes;
+            if ($sharedNotes !== '') {
+                $rationLine['notes'] = $sharedNotes;
             }
             $nested[] = $rationLine;
         }
@@ -493,8 +507,8 @@ class XetuxOrderService
                 continue;
             }
             $sauceLine = $this->nestedCatalogProduct($product, $qty, 0);
-            if ($preferenceNotes !== '') {
-                $sauceLine['notes'] = $preferenceNotes;
+            if ($sharedNotes !== '') {
+                $sauceLine['notes'] = $sharedNotes;
             }
             $nested[] = $sauceLine;
         }
@@ -505,8 +519,8 @@ class XetuxOrderService
                 ?? $this->resolveCatalogProduct((int) ($drink['xetux_product_id'] ?? 0), (string) ($drink['product_name'] ?? 'Bebida'), $context);
             if ((int) ($product['id'] ?? 0) > 0) {
                 $drinkLine = $this->nestedCatalogProduct($product, 1, 0);
-                if ($preferenceNotes !== '') {
-                    $drinkLine['notes'] = $preferenceNotes;
+                if ($sharedNotes !== '') {
+                    $drinkLine['notes'] = $sharedNotes;
                 }
                 $nested[] = $drinkLine;
             }
@@ -547,6 +561,12 @@ class XetuxOrderService
     {
         $notes = $this->combinacionesToNotes($comboLine['combinaciones'] ?? []);
         $extra = $this->rollPreferencePhrases($comboLine);
+        if (! $this->comboHasColdRolls($comboLine)) {
+            $extra = array_values(array_filter(
+                $extra,
+                fn ($phrase) => ! str_contains($this->normalizeLabel((string) $phrase), 'SESAMO')
+            ));
+        }
         if ($extra === []) {
             return $notes;
         }
@@ -607,6 +627,42 @@ class XetuxOrderService
         return null;
     }
 
+    protected function isColdTexture(string $textura): bool
+    {
+        return str_contains($this->normalizeLabel($textura), 'FRIO');
+    }
+
+    /**
+     * @param  array<string, mixed>  $comboLine
+     */
+    protected function comboHasColdRolls(array $comboLine): bool
+    {
+        foreach ($comboLine['combinaciones'] ?? [] as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            if ($this->isColdTexture((string) ($row['textura'] ?? ''))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    protected function withoutSesamePhrase(string $notes): string
+    {
+        $parts = preg_split('/(?<=\.)\s+/', trim($notes)) ?: [];
+        $kept = [];
+        foreach ($parts as $part) {
+            if ($part === '' || str_contains($this->normalizeLabel($part), 'SESAMO')) {
+                continue;
+            }
+            $kept[] = $part;
+        }
+
+        return implode(' ', $kept);
+    }
+
     /**
      * Queso crema y cebollín se eligen por separado.
      * Un pedido viejo con el flag combinado aplica el mismo valor a los dos.
@@ -636,9 +692,11 @@ class XetuxOrderService
      * @param  array<string, mixed>  $context
      * @return array<int, array{id: int, name: string, code: string}>
      */
-    protected function rollRemoves(array $comboLine, int $rollProductId, int $comboProductId, array $context): array
+    protected function rollRemoves(array $comboLine, int $rollProductId, int $comboProductId, array $context, array $combination = []): array
     {
-        $withoutSesamo = $this->preferenceBool($comboLine, 'rollsConSesamo') === false;
+        $textura = (string) ($combination['textura'] ?? '');
+        $sesameApplies = $textura === '' || $this->isColdTexture($textura);
+        $withoutSesamo = $sesameApplies && $this->preferenceBool($comboLine, 'rollsConSesamo') === false;
         [$queso, $cebollin] = $this->creamAndChivePreferences($comboLine);
         $withoutQueso = $queso === false;
         $withoutCebollin = $cebollin === false;
@@ -708,17 +766,34 @@ class XetuxOrderService
     protected function toppingSelections(array $comboLine, array $toppingProducts): array
     {
         $label = '';
+        $sawFlags = false;
+        $crunchQty = 0;
+        $ensaladaQty = 0;
         foreach ($comboLine['combinaciones'] ?? [] as $row) {
             if (! is_array($row)) {
                 continue;
             }
-            if ($this->normalizeLabel((string) ($row['textura'] ?? '')) !== 'TOPPING') {
+            if ($this->normalizeLabel((string) ($row['textura'] ?? '')) === 'TOPPING') {
+                $label = trim((string) ($row['proteina'] ?? $row['product_name'] ?? ''));
                 continue;
             }
-            $label = trim((string) ($row['proteina'] ?? $row['product_name'] ?? ''));
-            break;
+            if (array_key_exists('topping_crunch', $row) || array_key_exists('topping_ensalada', $row)) {
+                $sawFlags = true;
+            }
+            if ($this->preferenceBool($row, 'topping_crunch') === true) {
+                $crunchQty++;
+            }
+            if ($this->preferenceBool($row, 'topping_ensalada') === true) {
+                $ensaladaQty++;
+            }
         }
-        if ($label === '' || $toppingProducts === []) {
+        if ($toppingProducts === []) {
+            return [];
+        }
+        if ($sawFlags) {
+            return $this->toppingSelectionsFromQuantities($toppingProducts, $crunchQty, $ensaladaQty);
+        }
+        if ($label === '') {
             return [];
         }
 
@@ -773,6 +848,62 @@ class XetuxOrderService
         }
 
         return $selections;
+    }
+
+    /**
+     * Cada combinación marcada suma una pieza de 10 rolls del producto de topping.
+     *
+     * @param  array<int, array<string, mixed>>  $toppingProducts
+     * @return array<int, array{product: array<string, mixed>, quantity: int}>
+     */
+    protected function toppingSelectionsFromQuantities(array $toppingProducts, int $crunchQty, int $ensaladaQty): array
+    {
+        $crunch = null;
+        $dinamita = null;
+        foreach ($toppingProducts as $product) {
+            if (! is_array($product)) {
+                continue;
+            }
+            [$matchedCrunch, $matchedDinamita] = $this->classifyToppingProduct($product);
+            if ($matchedCrunch) {
+                $crunch = $product;
+            }
+            if ($matchedDinamita) {
+                $dinamita = $product;
+            }
+        }
+
+        $selections = [];
+        if ($crunchQty > 0 && $crunch) {
+            $selections[] = ['product' => $crunch, 'quantity' => $crunchQty];
+        }
+        if ($ensaladaQty > 0 && $dinamita) {
+            $selections[] = ['product' => $dinamita, 'quantity' => $ensaladaQty];
+        }
+
+        return $selections;
+    }
+
+    /**
+     * @param  array<string, mixed>  $product
+     * @return array{0: bool, 1: bool}
+     */
+    protected function classifyToppingProduct(array $product): array
+    {
+        $description = $this->normalizeLabel((string) ($product['description'] ?? ''));
+        $name = $this->normalizeLabel((string) ($product['name'] ?? ''));
+        $text = trim($description.' '.$name);
+        if ($text === '' || str_contains($text, 'POLLO') || str_contains($text, 'RACION')) {
+            return [false, false];
+        }
+        if (str_contains($text, 'CRUNCH')) {
+            return [true, false];
+        }
+        if (str_contains($description !== '' ? $description : $name, 'DINAMITA')) {
+            return [false, true];
+        }
+
+        return [false, false];
     }
 
     /**
@@ -848,29 +979,13 @@ class XetuxOrderService
     }
 
     /**
-     * Recargo de "todos con crunch" tal como lo muestra la web (con IVA).
+     * El tipo de topping ya no lleva recargo.
      *
      * @param  array<string, mixed>  $comboLine
      */
     protected function toppingSurchargeGross(array $comboLine): float
     {
-        $gross = 0.0;
-        foreach ($comboLine['combinaciones'] ?? [] as $row) {
-            if (! is_array($row)) {
-                continue;
-            }
-            if ($this->normalizeLabel((string) ($row['textura'] ?? '')) !== 'TOPPING') {
-                continue;
-            }
-            $complemento = (string) ($row['complemento'] ?? '');
-            $label = (string) ($row['proteina'] ?? '');
-            $source = preg_match('/€|eur/iu', $complemento) ? $complemento : $label;
-            if (preg_match('/(\d+(?:[.,]\d+)?)\s*(?:€|eur)/iu', $source, $match)) {
-                $gross += (float) str_replace(',', '.', $match[1]);
-            }
-        }
-
-        return round($gross, 2);
+        return 0.0;
     }
 
     protected function toppingSurchargeNet(array $comboLine): float

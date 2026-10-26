@@ -260,6 +260,110 @@ class XetuxIncludedSelectionsTest extends TestCase
         $this->assertStringContainsString('Con cebollín.', $line['notes']);
     }
 
+    public function test_per_combination_topping_flags_replace_the_old_radio_labels(): void
+    {
+        $service = new XetuxOrderService(new XetuxCatalogueService);
+        $crunch = [
+            'id' => 87,
+            'name' => 'TOPPING DINAMITA 60 GR',
+            'description' => 'TOPPING CAMARON CRUNCH PICK UP 80 GRAMOS',
+            'sku' => 'XPRO2604000089',
+            'combo' => false,
+            'net_price' => 0,
+        ];
+        $dinamita = [
+            'id' => 54,
+            'name' => 'TOPPING DINAMITA 59 GR',
+            'description' => 'TOPPING DINAMITA 59 GR',
+            'sku' => 'XPRO2509000012',
+            'combo' => false,
+            'net_price' => 0,
+        ];
+
+        $line = $service->mapComboBodyLine([
+            'xetux_product_id' => 47,
+            'name' => 'Combo Full 50 Rolls',
+            'quantity' => 1,
+            'unit_price' => 29.31,
+            'combinaciones' => [
+                ['textura' => 'FRIOS', 'roll' => '10 ROLL CAMARON - CANGREJO', 'roll_product_id' => 39, 'topping_crunch' => true, 'topping_ensalada' => false],
+                ['textura' => 'TEMPURIZADOS', 'roll' => '10 ROLL CAMARON - CANGREJO', 'roll_product_id' => 39, 'topping_crunch' => true, 'topping_ensalada' => true],
+                ['textura' => 'FRIOS', 'roll' => '10 ROLL CAMARON - CANGREJO', 'roll_product_id' => 39, 'topping_crunch' => false, 'topping_ensalada' => true],
+            ],
+        ], [], [
+            'productsById' => [
+                47 => ['id' => 47, 'name' => 'COMBO FULL 50 ROLLS', 'sku' => 'XPROM', 'combo' => true],
+                39 => ['id' => 39, 'name' => '10 ROLL CAMARON - CANGREJO', 'sku' => 'XPRO', 'combo' => false],
+            ],
+            'additionalsByName' => [
+                'FRIOS' => ['id' => '1', 'name' => 'FRIOS', 'sku' => 'XMOD'],
+                'TEMPURIZADOS' => ['id' => '2', 'name' => 'TEMPURIZADOS', 'sku' => 'XMOD2'],
+            ],
+            'categoryByAdditionalId' => [
+                '1' => ['id' => 1, 'name' => 'TEXTURA'],
+                '2' => ['id' => 1, 'name' => 'TEXTURA'],
+            ],
+            'promotions' => [
+                47 => [
+                    'rolls' => [['id' => 39, 'name' => '10 ROLL CAMARON - CANGREJO', 'sku' => 'XPRO', 'combo' => false]],
+                    'sauces' => [],
+                    'drinks' => [],
+                    'toppings' => [$crunch, $dinamita],
+                ],
+            ],
+        ]);
+
+        $products = collect($line['products']);
+        $this->assertSame(2, $products->where('id', 87)->first()['quantity']);
+        $this->assertSame(2, $products->where('id', 54)->first()['quantity']);
+        $this->assertStringContainsString('topping crunch', $line['notes']);
+        $this->assertStringContainsString('topping ensalada', $line['notes']);
+    }
+
+    public function test_sesame_remove_is_only_attached_to_cold_rolls(): void
+    {
+        $service = new XetuxOrderService(new XetuxCatalogueService);
+        $roll = [
+            'id' => 42,
+            'name' => '10 ROLLS ESPECIALES',
+            'sku' => 'XPRO2509000004',
+            'combo' => false,
+        ];
+        $context = $this->removableContext($roll, null, []);
+        $context['removables'] = [
+            ['id' => 133, 'name' => 'SESAMO', 'code' => 'XMAT2512000080'],
+            ['id' => 94, 'name' => 'QUESO CREMA', 'code' => 'XMAT2511000014'],
+        ];
+        $context['additionalsByName']['TEMPURIZADOS'] = ['id' => '2', 'name' => 'TEMPURIZADOS', 'sku' => 'XMOD2'];
+        $context['categoryByAdditionalId']['2'] = ['id' => 1, 'name' => 'TEXTURA'];
+
+        $line = $service->mapComboBodyLine([
+            'xetux_product_id' => 46,
+            'name' => 'Combo',
+            'quantity' => 1,
+            'unit_price' => 10,
+            'combinaciones' => [
+                ['textura' => 'TEMPURIZADOS', 'roll' => '10 ROLLS ESPECIALES', 'roll_product_id' => 42, 'proteina' => 'SOLO ATUN', 'complemento' => 'SOLO PLATANO'],
+                ['textura' => 'FRIOS', 'roll' => '10 ROLLS ESPECIALES', 'roll_product_id' => 42, 'proteina' => 'SOLO ATUN', 'complemento' => 'SOLO PLATANO'],
+            ],
+            'rollsConSesamo' => false,
+            'rollsConQuesoCrema' => false,
+            'rollsConCebollin' => true,
+        ], [], $context);
+
+        $tempura = $line['products'][0];
+        $frios = $line['products'][1];
+        $this->assertSame([
+            ['id' => 94, 'name' => 'QUESO CREMA', 'code' => 'XMAT2511000014'],
+        ], $tempura['remove']);
+        $this->assertStringNotContainsString('sésamo', $tempura['notes']);
+        $this->assertSame([
+            ['id' => 133, 'name' => 'SESAMO', 'code' => 'XMAT2512000080'],
+            ['id' => 94, 'name' => 'QUESO CREMA', 'code' => 'XMAT2511000014'],
+        ], $frios['remove']);
+        $this->assertStringContainsString('Sin sésamo.', $frios['notes']);
+    }
+
     public function test_shrimp_ration_uses_priced_catalog_product_when_promo_price_is_zero(): void
     {
         $service = new XetuxOrderService(new XetuxCatalogueService);

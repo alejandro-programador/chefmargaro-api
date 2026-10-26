@@ -59,6 +59,8 @@ class StoreCheckoutOrderRequest extends FormRequest
             'cart_lines.*.combinaciones.*.roll_product_id' => ['nullable', 'integer'],
             'cart_lines.*.combinaciones.*.proteina' => ['nullable', 'string'],
             'cart_lines.*.combinaciones.*.complemento' => ['nullable', 'string'],
+            'cart_lines.*.combinaciones.*.topping_crunch' => ['nullable', 'boolean'],
+            'cart_lines.*.combinaciones.*.topping_ensalada' => ['nullable', 'boolean'],
             'cart_lines.*.rollsConSesamo' => ['nullable', 'boolean'],
             'cart_lines.*.rollsConQuesoCrema' => ['nullable', 'boolean'],
             'cart_lines.*.rollsConCebollin' => ['nullable', 'boolean'],
