@@ -13,6 +13,13 @@ return [
     // Bebidas elegibles como incluidas en combos (aguas, té, jugos, refrescos).
     'included_drink_family_ids' => [2, 4, 5, 30, 31],
 
+    // Wasabi y Jengibre: 1 euro, y el cliente reparte 2 piezas.
+    'wasabi_ginger_pieces' => 2,
+    'wasabi_ginger_options' => [
+        ['id' => 133, 'name' => 'WASABI', 'sku' => 'XPRO2610000173', 'family_id' => 1033],
+        ['id' => 134, 'name' => 'JENGIBRE', 'sku' => 'XPRO2610000175', 'family_id' => 1033],
+    ],
+
     // Un extra por familia: el cliente elige el sabor (producto) al agregarlo.
     'drink_extra_families' => [
         2 => ['title' => 'Agua', 'description' => 'Elige el agua.'],

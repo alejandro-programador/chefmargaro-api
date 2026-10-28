@@ -169,10 +169,14 @@ class XetuxOrderService
             }
 
             $product = $this->resolveCatalogProduct($xetuxProductId, (string) ($extraLine['name'] ?? 'Extra'), $context);
-            $body[] = $this->nestedCatalogProduct(
-                $product,
-                (int) ($extraLine['quantity'] ?? 1),
-                $this->netPriceInsteadOfTaxed((int) ($product['id'] ?? $xetuxProductId), (float) ($extraLine['unit_price'] ?? 0))
+            $body[] = $this->nestAccompaniments(
+                $this->nestedCatalogProduct(
+                    $product,
+                    (int) ($extraLine['quantity'] ?? 1),
+                    $this->netPriceInsteadOfTaxed((int) ($product['id'] ?? $xetuxProductId), (float) ($extraLine['unit_price'] ?? 0))
+                ),
+                $extraLine,
+                $context
             );
         }
 
@@ -532,10 +536,14 @@ class XetuxOrderService
                 (string) ($extraLine['name'] ?? 'Extra'),
                 $context
             );
-            $nested[] = $this->nestedCatalogProduct(
-                $product,
-                (int) ($extraLine['quantity'] ?? 1),
-                $this->netPriceInsteadOfTaxed((int) ($product['id'] ?? 0), (float) ($extraLine['unit_price'] ?? 0))
+            $nested[] = $this->nestAccompaniments(
+                $this->nestedCatalogProduct(
+                    $product,
+                    (int) ($extraLine['quantity'] ?? 1),
+                    $this->netPriceInsteadOfTaxed((int) ($product['id'] ?? 0), (float) ($extraLine['unit_price'] ?? 0))
+                ),
+                $extraLine,
+                $context
             );
         }
 
@@ -1488,6 +1496,8 @@ class XetuxOrderService
                 $extra = Extra::find((int) $line['extra_id']);
                 if ($extra && $extra->isDrinkFamily()) {
                     $line = $this->applyDrinkFamilyLine($line, $extra);
+                } elseif ($extra && $extra->isWasabiGingerPack()) {
+                    $line = $this->applyWasabiGingerLine($line, $extra);
                 } elseif ($extra) {
                     $line['xetux_product_id'] = $extra->xetux_product_id;
                     $line['xetux_item_id'] = $extra->xetux_item_id;
@@ -1579,7 +1589,8 @@ class XetuxOrderService
             if ($item->extra_id) {
                 $extra = $item->extra;
                 $flavor = $this->storedExtraFlavor($item->combinaciones);
-                $lines[] = [
+                $accompaniments = $this->storedAccompaniments($item->combinaciones);
+                $extraLine = [
                     'type' => 'extra',
                     'extra_id' => (int) $item->extra_id,
                     'name' => ($flavor['product_name'] ?? '') !== ''
@@ -1592,6 +1603,14 @@ class XetuxOrderService
                     'xetux_product_id' => $flavor['xetux_product_id'] ?? $extra?->xetux_product_id,
                     'xetux_item_id' => $flavor['xetux_item_id'] ?? $extra?->xetux_item_id,
                 ];
+                if ($accompaniments !== []) {
+                    $extraLine['accompaniments'] = $accompaniments;
+                    $extraLine['name'] = $extra?->title ?? 'Wasabi y Jengibre';
+                    $extraLine['unit_price'] = (float) ($extra?->price_eur ?? 0);
+                    $extraLine['xetux_product_id'] = $extra?->xetux_product_id;
+                    $extraLine['xetux_item_id'] = $extra?->xetux_item_id;
+                }
+                $lines[] = $extraLine;
                 continue;
             }
 
@@ -1688,6 +1707,156 @@ class XetuxOrderService
         }
 
         return [];
+    }
+
+    /**
+     * Wasabi y Jengibre se cobra como el extra, y las piezas viajan anidadas a Xetux.
+     *
+     * @param  array<string, mixed>  $line
+     * @return array<string, mixed>
+     */
+    protected function applyWasabiGingerLine(array $line, Extra $extra): array
+    {
+        $options = config('xetux.wasabi_ginger_options', []);
+        $pieces = (int) config('xetux.wasabi_ginger_pieces', 2);
+        $allowed = [];
+        foreach ($options as $option) {
+            if (! is_array($option)) {
+                continue;
+            }
+            $id = (int) ($option['id'] ?? 0);
+            if ($id > 0) {
+                $allowed[$id] = $option;
+            }
+        }
+
+        $title = (string) ($extra->title ?: 'Wasabi y Jengibre');
+        $normalized = [];
+        $sum = 0;
+        foreach ($line['accompaniments'] ?? [] as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $id = (int) ($row['xetux_product_id'] ?? $row['xetux_item_id'] ?? 0);
+            $qty = (int) ($row['quantity'] ?? 0);
+            if ($qty <= 0) {
+                continue;
+            }
+            if (! isset($allowed[$id])) {
+                throw new RuntimeException('La combinación de «'.$title.'» solo puede ser wasabi o jengibre.');
+            }
+            if (! isset($normalized[$id])) {
+                $normalized[$id] = [
+                    'kind' => 'accompaniment',
+                    'product_name' => (string) ($allowed[$id]['name'] ?? ''),
+                    'quantity' => 0,
+                    'xetux_product_id' => $id,
+                    'xetux_item_id' => $id,
+                    'sku' => (string) ($allowed[$id]['sku'] ?? ''),
+                ];
+            }
+            $normalized[$id]['quantity'] += $qty;
+            $sum += $qty;
+        }
+
+        if ($sum !== $pieces) {
+            throw new RuntimeException('El extra «'.$title.'» debe incluir exactamente '.$pieces.' piezas entre wasabi y jengibre.');
+        }
+
+        $line['name'] = $title;
+        $line['xetux_product_id'] = $extra->xetux_product_id;
+        $line['xetux_item_id'] = $extra->xetux_item_id;
+        $line['unit_price'] = $this->netPriceInsteadOfTaxed(
+            (int) $extra->xetux_product_id,
+            (float) ($line['unit_price'] ?? $extra->price_eur ?? 0)
+        );
+        $line['accompaniments'] = array_values($normalized);
+
+        return $line;
+    }
+
+    /**
+     * @param  array<string, mixed>  $parentLine
+     * @param  array<string, mixed>  $extraLine
+     * @param  array<string, mixed>  $context
+     * @return array<string, mixed>
+     */
+    protected function nestAccompaniments(array $parentLine, array $extraLine, array $context): array
+    {
+        $pieces = $extraLine['accompaniments'] ?? null;
+        if (! is_array($pieces) || $pieces === []) {
+            return $parentLine;
+        }
+
+        $packQty = max(1, (int) ($extraLine['quantity'] ?? 1));
+        $nested = [];
+        $notes = [];
+        foreach ($pieces as $piece) {
+            if (! is_array($piece)) {
+                continue;
+            }
+            $perPack = (int) ($piece['quantity'] ?? 0);
+            if ($perPack <= 0) {
+                continue;
+            }
+            $id = (int) ($piece['xetux_product_id'] ?? 0);
+            $product = $this->resolveCatalogProduct($id, (string) ($piece['product_name'] ?? 'Pieza'), $context);
+            if ((string) ($product['sku'] ?? '') === '' && (string) ($piece['sku'] ?? '') !== '') {
+                $product['sku'] = (string) $piece['sku'];
+            }
+            $total = $perPack * $packQty;
+            $nested[] = $this->nestedCatalogProduct($product, $total, 0);
+            $label = trim((string) ($piece['product_name'] ?? ''));
+            if ($label !== '') {
+                $notes[] = $label.' x'.$total;
+            }
+        }
+
+        if ($nested === []) {
+            return $parentLine;
+        }
+
+        $parentLine['products'] = $nested;
+        $note = implode(' | ', $notes);
+        $existing = trim((string) ($parentLine['notes'] ?? ''));
+        if ($note !== '') {
+            $parentLine['notes'] = $existing === '' ? $note : $existing.' | '.$note;
+        }
+
+        return $parentLine;
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    protected function storedAccompaniments(mixed $stored): array
+    {
+        if (! is_array($stored) || $stored === []) {
+            return [];
+        }
+
+        $isRow = isset($stored['kind']) || isset($stored['xetux_product_id']);
+        $rows = $isRow ? [$stored] : array_values($stored);
+        $pieces = [];
+        foreach ($rows as $row) {
+            if (! is_array($row) || (string) ($row['kind'] ?? '') !== 'accompaniment') {
+                continue;
+            }
+            $qty = (int) ($row['quantity'] ?? 0);
+            if ($qty <= 0) {
+                continue;
+            }
+            $pieces[] = [
+                'kind' => 'accompaniment',
+                'product_name' => (string) ($row['product_name'] ?? ''),
+                'quantity' => $qty,
+                'xetux_product_id' => (int) ($row['xetux_product_id'] ?? 0) ?: null,
+                'xetux_item_id' => (int) ($row['xetux_item_id'] ?? 0) ?: null,
+                'sku' => (string) ($row['sku'] ?? ''),
+            ];
+        }
+
+        return $pieces;
     }
 
     /**

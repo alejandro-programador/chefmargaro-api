@@ -224,8 +224,25 @@ class CheckoutOrderController extends Controller
             }
         } elseif ($type === 'extra') {
             $item['extra_id'] = (int) $line['extra_id'];
+            $rows = [];
             if (! empty($line['flavor']) && is_array($line['flavor'])) {
-                $item['combinaciones'] = [$line['flavor']];
+                $rows[] = $line['flavor'];
+            }
+            foreach ($line['accompaniments'] ?? [] as $piece) {
+                if (! is_array($piece) || (int) ($piece['quantity'] ?? 0) <= 0) {
+                    continue;
+                }
+                $rows[] = [
+                    'kind' => 'accompaniment',
+                    'product_name' => (string) ($piece['product_name'] ?? ''),
+                    'quantity' => (int) $piece['quantity'],
+                    'xetux_product_id' => $piece['xetux_product_id'] ?? null,
+                    'xetux_item_id' => $piece['xetux_item_id'] ?? null,
+                    'sku' => $piece['sku'] ?? null,
+                ];
+            }
+            if ($rows !== []) {
+                $item['combinaciones'] = $rows;
             }
         } elseif ($type === 'product') {
             $item['product_id'] = (int) ($line['product_id'] ?? 0) ?: null;

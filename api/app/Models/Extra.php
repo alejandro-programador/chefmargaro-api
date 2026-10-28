@@ -101,5 +101,19 @@ class Extra extends Model
 
         return $familyId > 0 && array_key_exists($familyId, config('xetux.drink_extra_families', []));
     }
+
+    /**
+     * El extra se cobra igual, pero el cliente elige wasabi, jengibre o ambos.
+     */
+    public function isWasabiGingerPack(): bool
+    {
+        $name = strtoupper(trim((string) $this->title));
+        $name = strtr($name, [
+            'Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ñ' => 'N',
+        ]);
+
+        return str_contains($name, 'WASABI')
+            && (str_contains($name, 'JENGIBRE') || str_contains($name, 'GENGIBRE'));
+    }
 }
 
