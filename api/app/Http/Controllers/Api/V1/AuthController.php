@@ -29,6 +29,7 @@ class AuthController extends Controller
         'extras',
         'customers',
         'combos',
+        'xetux_settings',
         'users',
         'permissions',
         'roles',
@@ -127,7 +128,8 @@ class AuthController extends Controller
         // Role-based defaults for legacy/non-normalized permission payloads.
         // These are applied in addition to explicit permissions.
         $defaultByRole = [
-            'verifier' => ['dashboard', 'payments'],
+            'verifier' => ['dashboard', 'orders', 'payments', 'customers'],
+            'verificador' => ['dashboard', 'orders', 'payments', 'customers'],
             'manager' => ['dashboard', 'orders', 'combos', 'extras', 'customers'],
         ];
 

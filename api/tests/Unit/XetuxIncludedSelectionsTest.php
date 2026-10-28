@@ -634,6 +634,90 @@ class XetuxIncludedSelectionsTest extends TestCase
         ], $line['products'][0]['remove']);
     }
 
+    public function test_chef_recommendation_sends_one_mixtos_line_with_piece_quantity(): void
+    {
+        $service = new XetuxOrderService(new XetuxCatalogueService);
+        $mixtos = ['id' => 61, 'name' => 'MIXTOS', 'sku' => 'XPRO2509000024', 'combo' => false];
+        $rows = [];
+        for ($i = 0; $i < 5; $i++) {
+            $rows[] = [
+                'textura' => 'COMBINADO',
+                'roll' => 'MIXTOS',
+                'complemento' => 'CON TODO',
+            ];
+        }
+
+        $line = $service->mapComboBodyLine([
+            'xetux_product_id' => 47,
+            'name' => 'Combo Full 50 Rolls',
+            'quantity' => 1,
+            'unit_price' => 34,
+            'combinaciones' => $rows,
+        ], [], [
+            'productsById' => [
+                47 => ['id' => 47, 'name' => 'COMBO FULL 50 ROLLS', 'sku' => 'XPROM2509000005', 'combo' => true],
+                61 => $mixtos,
+            ],
+            'additionalsByName' => [
+                'COMBINADO' => ['id' => '14', 'name' => 'COMBINADO', 'sku' => 'XMOD14'],
+                'CON TODO' => ['id' => '8', 'name' => 'CON TODO', 'sku' => 'XMOD8'],
+            ],
+            'categoryByAdditionalId' => [
+                '14' => ['id' => 1, 'name' => 'TEXTURA'],
+                '8' => ['id' => 3, 'name' => 'COMPLEMENTOS'],
+            ],
+            'promotions' => [
+                47 => ['rolls' => [$mixtos], 'sauces' => [], 'drinks' => [], 'toppings' => []],
+            ],
+        ]);
+
+        $mixtosLines = collect($line['products'])->where('product.code', 'XPRO2509000024')->values();
+        $this->assertCount(1, $mixtosLines);
+        $this->assertSame(5, $mixtosLines[0]['quantity']);
+        $this->assertSame(['COMBINADO', 'CON TODO'], collect($mixtosLines[0]['additionals'])->pluck('name')->all());
+    }
+
+    public function test_combo_mix_and_panas_use_pos_item_ids(): void
+    {
+        $service = new XetuxOrderService(new XetuxCatalogueService);
+
+        $mix = $service->mapComboBodyLine([
+            'xetux_product_id' => 51,
+            'name' => 'Combo Mix 40 Rolls',
+            'quantity' => 1,
+            'unit_price' => 28,
+            'combinaciones' => [],
+        ], [], [
+            'productsById' => [
+                51 => ['id' => 51, 'name' => 'COMBO MIX 40 ROLLS', 'sku' => 'XPROM2509000008', 'combo' => true],
+            ],
+            'additionalsByName' => [],
+            'categoryByAdditionalId' => [],
+            'promotions' => [51 => ['rolls' => [], 'sauces' => [], 'drinks' => [], 'toppings' => []]],
+        ]);
+        $panas = $service->mapComboBodyLine([
+            'xetux_product_id' => 44,
+            'name' => 'Combo Panas 40 Rolls',
+            'quantity' => 1,
+            'unit_price' => 22,
+            'combinaciones' => [],
+        ], [], [
+            'productsById' => [
+                44 => ['id' => 44, 'name' => 'COMBO PANAS 4O ROLLS', 'sku' => 'XPROM2509000002', 'combo' => true],
+            ],
+            'additionalsByName' => [],
+            'categoryByAdditionalId' => [],
+            'promotions' => [44 => ['rolls' => [], 'sauces' => [], 'drinks' => [], 'toppings' => []]],
+        ]);
+
+        $this->assertSame(76, $mix['id']);
+        $this->assertSame('XPROM2509000008', $mix['product']['code']);
+        $this->assertSame('COMBO MIX 40 ROLLS', $mix['product']['name']);
+        $this->assertSame(67, $panas['id']);
+        $this->assertSame('XPROM2509000002', $panas['product']['code']);
+        $this->assertSame('COMBO PANAS 4O ROLLS', $panas['product']['name']);
+    }
+
     /**
      * @param  array<string, mixed>  $roll
      * @param  array<string, mixed>|null  $sauce

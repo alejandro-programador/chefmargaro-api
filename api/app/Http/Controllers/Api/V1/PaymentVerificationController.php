@@ -26,7 +26,7 @@ class PaymentVerificationController extends Controller
         }
 
         $perPage = $request->get('per_page', 15);
-        return PaymentVerificationResource::collection($query->paginate($perPage));
+        return PaymentVerificationResource::collection($query->orderByDesc('verification_id')->paginate($perPage));
     }
 
     public function store(Request $request)

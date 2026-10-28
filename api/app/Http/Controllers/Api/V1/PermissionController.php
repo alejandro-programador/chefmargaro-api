@@ -23,7 +23,7 @@ class PermissionController extends Controller
         }
 
         $perPage = $request->get('per_page', 15);
-        return PermissionResource::collection($query->paginate($perPage));
+        return PermissionResource::collection($query->orderByDesc('permission_id')->paginate($perPage));
     }
 
     public function store(Request $request)

@@ -38,7 +38,7 @@ class CustomerController extends Controller
         }
 
         $perPage = $request->get('per_page', 15);
-        $customers = $query->paginate($perPage);
+        $customers = $query->orderByDesc('customer_id')->paginate($perPage);
 
         return CustomerResource::collection($customers);
     }

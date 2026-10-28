@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\V1\UserRoleResource;
 use App\Models\UserRole;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class UserRoleController extends Controller
 {
@@ -22,7 +23,7 @@ class UserRoleController extends Controller
         }
 
         $perPage = $request->get('per_page', 15);
-        return UserRoleResource::collection($query->paginate($perPage));
+        return UserRoleResource::collection($query->orderByDesc('role_id')->paginate($perPage));
     }
 
     public function store(Request $request)
@@ -32,6 +33,8 @@ class UserRoleController extends Controller
             'description' => ['nullable', 'string'],
             'permissions' => ['nullable', 'string'],
         ]);
+
+        $this->assertActorCanCreateRole($request, (string) $data['role_name']);
 
         $role = UserRole::create($data);
 
@@ -82,5 +85,16 @@ class UserRoleController extends Controller
             'message' => 'Role permissions synced successfully',
             'data' => new UserRoleResource($userRole->load('rolePermissions')),
         ]);
+    }
+
+    protected function assertActorCanCreateRole(Request $request, string $roleName): void
+    {
+        $name = strtolower(trim($roleName));
+        $actor = strtolower(trim((string) $request->header('X-Actor-Role', '')));
+        if ($actor !== '' && in_array($name, ['admin', 'superadmin'], true) && $actor !== 'superadmin') {
+            throw ValidationException::withMessages([
+                'role_name' => ['Solo el superadmin puede crear el rol '.$name.'.'],
+            ]);
+        }
     }
 }

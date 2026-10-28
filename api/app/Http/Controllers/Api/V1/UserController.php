@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\V1\UserResource;
 use App\Models\User;
+use App\Models\UserRole;
 use App\Support\BranchScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 
 class UserController extends Controller
 {
@@ -33,7 +35,7 @@ class UserController extends Controller
         }
 
         $perPage = $request->get('per_page', 15);
-        return UserResource::collection($query->paginate($perPage));
+        return UserResource::collection($query->orderByDesc('user_id')->paginate($perPage));
     }
 
     public function store(Request $request)
@@ -50,6 +52,7 @@ class UserController extends Controller
         $data['password_hash'] = Hash::make($data['password']);
         $data['password'] = Hash::make($data['password']);
         unset($data['password_confirmation']);
+        $data = $this->applyRoleBranchRules($request, $data);
 
         $user = User::create($data);
         $user->load('role');
@@ -91,6 +94,14 @@ class UserController extends Controller
             unset($data['password_confirmation']);
         }
 
+        if (array_key_exists('role_id', $data) || array_key_exists('branch_id', $data)) {
+            $data['role_id'] = $data['role_id'] ?? $user->role_id;
+            if (! array_key_exists('branch_id', $data)) {
+                $data['branch_id'] = $user->branch_id;
+            }
+            $data = $this->applyRoleBranchRules($request, $data);
+        }
+
         $user->update($data);
         $user->load('role');
 
@@ -108,5 +119,40 @@ class UserController extends Controller
         }
         $user->delete();
         return response()->noContent();
+    }
+
+    /**
+     * El rol admin y el superadmin solo los asigna un superadmin.
+     * Admin y verificador quedan atados a una sucursal. Superadmin no.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function applyRoleBranchRules(Request $request, array $data): array
+    {
+        $roleId = isset($data['role_id']) ? (int) $data['role_id'] : 0;
+        if ($roleId <= 0) {
+            return $data;
+        }
+
+        $role = UserRole::query()->find($roleId);
+        $roleName = strtolower(trim((string) ($role->role_name ?? '')));
+        $actor = strtolower(trim((string) $request->header('X-Actor-Role', '')));
+
+        if ($actor !== '' && in_array($roleName, ['admin', 'superadmin'], true) && $actor !== 'superadmin') {
+            throw ValidationException::withMessages([
+                'role_id' => ['Solo el superadmin puede crear o asignar el rol '.$roleName.'.'],
+            ]);
+        }
+
+        if ($roleName === 'superadmin') {
+            $data['branch_id'] = null;
+        } elseif (in_array($roleName, ['admin', 'verificador', 'verifier'], true) && empty($data['branch_id'])) {
+            throw ValidationException::withMessages([
+                'branch_id' => ['Este rol debe tener una sucursal asignada.'],
+            ]);
+        }
+
+        return $data;
     }
 }

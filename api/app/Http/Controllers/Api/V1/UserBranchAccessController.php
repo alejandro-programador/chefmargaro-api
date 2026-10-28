@@ -22,7 +22,7 @@ class UserBranchAccessController extends Controller
         }
 
         $perPage = $request->get('per_page', 15);
-        return UserBranchAccessResource::collection($query->paginate($perPage));
+        return UserBranchAccessResource::collection($query->orderByDesc('access_id')->paginate($perPage));
     }
 
     public function store(Request $request)

@@ -421,7 +421,11 @@ class XetuxOrderService
         $sharedNotes = $this->comboHasColdRolls($comboLine)
             ? $preferenceNotes
             : $this->withoutSesamePhrase($preferenceNotes);
+        $comboQty = max(1, (int) ($comboLine['quantity'] ?? 1));
         $nested = [];
+        $chefRoll = null;
+        $chefRow = null;
+        $chefCount = 0;
         foreach ($comboLine['combinaciones'] ?? [] as $row) {
             if (! is_array($row)) {
                 continue;
@@ -438,7 +442,14 @@ class XetuxOrderService
             if (! $roll) {
                 continue;
             }
-            $line = $this->nestedCatalogProduct($roll, (int) ($comboLine['quantity'] ?? 1), 0);
+            if ($this->isChefRecommendationRow($row) && $this->isMixtosRollProduct($roll)) {
+                $chefRoll = $roll;
+                $chefRow = $row;
+                $chefCount++;
+
+                continue;
+            }
+            $line = $this->nestedCatalogProduct($roll, $comboQty, 0);
             $rowNotes = $this->isColdTexture((string) ($row['textura'] ?? ''))
                 ? $preferenceNotes
                 : $this->withoutSesamePhrase($preferenceNotes);
@@ -472,7 +483,10 @@ class XetuxOrderService
             $nested[] = $line;
         }
 
-        $comboQty = max(1, (int) ($comboLine['quantity'] ?? 1));
+        if ($chefCount > 0 && is_array($chefRoll) && is_array($chefRow)) {
+            array_unshift($nested, $this->chefMixtosLine($chefRoll, $chefRow, $chefCount * $comboQty, $comboLine, (int) ($comboProduct['id'] ?? 0), $context, $preferenceNotes));
+        }
+
         foreach ($this->toppingSelections($comboLine, $groups['toppings'] ?? []) as $selection) {
             $toppingLine = $this->nestedCatalogProduct(
                 $selection['product'],
@@ -547,19 +561,107 @@ class XetuxOrderService
             );
         }
 
+        $gatewayId = (int) ($comboProduct['id'] ?? $xetuxProductId);
+        $sendId = $this->posItemIdForCombo($comboProduct, $xetuxProductId);
+
         return [
-            'id' => (int) $comboProduct['id'],
+            'id' => $sendId,
             'product' => [
-                'id' => (int) $comboProduct['id'],
+                'id' => $sendId,
                 'name' => (string) $comboProduct['name'],
                 'code' => (string) ($comboProduct['sku'] ?? ''),
                 'promo' => true,
             ],
             'notes' => $this->comboLineNotes($comboLine),
             'quantity' => (int) ($comboLine['quantity'] ?? 1),
-            'price' => $this->comboPriceForXetux($comboLine, (int) $comboProduct['id']),
+            'price' => $this->comboPriceForXetux($comboLine, $gatewayId),
             'products' => $nested,
         ];
+    }
+
+    /**
+     * Recomendación del chef: una sola línea MIXTOS, con la cantidad de piezas de 10 rolls.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    protected function isChefRecommendationRow(array $row): bool
+    {
+        $roll = $this->normalizeLabel((string) ($row['roll'] ?? ''));
+        $textura = $this->normalizeLabel((string) ($row['textura'] ?? ''));
+        $complemento = $this->normalizeLabel((string) ($row['complemento'] ?? ''));
+
+        return ($roll === 'MIXTOS' || str_contains($roll, 'MIXTO'))
+            && str_contains($textura, 'COMBINADO')
+            && str_contains($complemento, 'CON TODO');
+    }
+
+    /**
+     * @param  array<string, mixed>  $roll
+     */
+    protected function isMixtosRollProduct(array $roll): bool
+    {
+        if ((string) ($roll['sku'] ?? '') === 'XPRO2509000024') {
+            return true;
+        }
+
+        return str_contains($this->normalizeLabel((string) ($roll['name'] ?? '')), 'MIXTO');
+    }
+
+    /**
+     * @param  array<string, mixed>  $roll
+     * @param  array<string, mixed>  $row
+     * @param  array<string, mixed>  $comboLine
+     * @param  array<string, mixed>  $context
+     * @return array<string, mixed>
+     */
+    protected function chefMixtosLine(array $roll, array $row, int $quantity, array $comboLine, int $comboProductId, array $context, string $preferenceNotes): array
+    {
+        $line = $this->nestedCatalogProduct($roll, $quantity, 0);
+        $rowNotes = $this->isColdTexture((string) ($row['textura'] ?? ''))
+            ? $preferenceNotes
+            : $this->withoutSesamePhrase($preferenceNotes);
+        if ($rowNotes !== '') {
+            $line['notes'] = $rowNotes;
+        }
+        $additionals = [];
+        foreach (['textura', 'complemento'] as $field) {
+            $additional = $this->modifierAdditional((string) ($row[$field] ?? ''), $context);
+            if ($additional) {
+                $additionals[] = $additional;
+            }
+        }
+        if ($additionals !== []) {
+            $line['additionals'] = $additionals;
+        }
+        $remove = $this->rollRemoves($comboLine, (int) ($roll['id'] ?? 0), $comboProductId, $context, $row);
+        if ($remove !== []) {
+            $line['remove'] = $remove;
+        }
+
+        return $line;
+    }
+
+    /**
+     * El POS de Xetux resuelve el id del pedido como itemId, no como el id del gateway.
+     *
+     * @param  array<string, mixed>  $comboProduct
+     */
+    protected function posItemIdForCombo(array $comboProduct, int $gatewayId): int
+    {
+        $sku = (string) ($comboProduct['sku'] ?? '');
+        $bySku = config('xetux.pos_item_id_by_sku', []);
+        if ($sku !== '' && isset($bySku[$sku])) {
+            return (int) $bySku[$sku];
+        }
+
+        $byId = config('xetux.pos_item_id_by_gateway_id', []);
+        if ($gatewayId > 0 && isset($byId[$gatewayId])) {
+            return (int) $byId[$gatewayId];
+        }
+
+        $productId = (int) ($comboProduct['id'] ?? 0);
+
+        return $productId > 0 ? $productId : $gatewayId;
     }
 
     /**

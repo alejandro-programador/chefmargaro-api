@@ -46,7 +46,7 @@ class OrderController extends Controller
         }
 
         $perPage = $request->get('per_page', 15);
-        $orders = $query->paginate($perPage);
+        $orders = $query->orderByDesc('order_id')->paginate($perPage);
 
         return OrderResource::collection($orders);
     }

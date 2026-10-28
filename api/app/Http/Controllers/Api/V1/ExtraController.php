@@ -44,7 +44,7 @@ class ExtraController extends Controller
         }
 
         $perPage = $request->get('per_page', 15);
-        $extras = $query->paginate($perPage);
+        $extras = $query->orderByDesc('extra_id')->paginate($perPage);
         $xetux->applyDisplayedPrices($extras->getCollection());
 
         return ExtraResource::collection($extras);

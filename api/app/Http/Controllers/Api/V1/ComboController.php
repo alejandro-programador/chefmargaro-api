@@ -49,7 +49,7 @@ class ComboController extends Controller
         }
 
         $perPage = $request->get('per_page', 15);
-        $combos = $query->paginate($perPage);
+        $combos = $query->orderByDesc('combo_id')->paginate($perPage);
         $xetux->applyDisplayedComboPrices($combos->getCollection());
 
         return ComboResource::collection($combos);

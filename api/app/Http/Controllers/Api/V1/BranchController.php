@@ -34,7 +34,7 @@ class BranchController extends Controller
         }
 
         $perPage = $request->get('per_page', 15);
-        $branches = $query->paginate($perPage);
+        $branches = $query->orderByDesc('branch_id')->paginate($perPage);
 
         return BranchResource::collection($branches);
     }

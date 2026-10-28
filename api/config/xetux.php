@@ -44,4 +44,20 @@ return [
     // La web muestra priceNet + IVA a 2 decimales. A Xetux se envía priceNet, sin IVA.
     'tax_rate' => 0.0,
     'catalog_price_tax_rate' => 0.16,
+
+    /*
+     * El catálogo ecommerce y el POS no comparten el mismo id.
+     * El id 51 del gateway es COMBO MIX (XPROM2509000008), pero en el POS
+     * el itemId 51 es VASOS CON HIELO (XPROD200041). El id 44 es COMBO PANAS
+     * (XPROM2509000002) en el gateway y RACION DE CAMARON (XPROD200034) en el POS.
+     * Al enviar el pedido hay que usar el itemId del POS.
+     */
+    'pos_item_id_by_sku' => [
+        'XPROM2509000008' => 76,
+        'XPROM2509000002' => 67,
+    ],
+    'pos_item_id_by_gateway_id' => [
+        51 => 76,
+        44 => 67,
+    ],
 ];
