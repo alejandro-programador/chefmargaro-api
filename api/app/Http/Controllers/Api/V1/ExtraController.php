@@ -88,7 +88,7 @@ class ExtraController extends Controller
                 ]);
             }
 
-            $extra->flavorOptions = $flavors;
+            $extra->flavorOptions = $xetux->visibleFlavorsForExtra($extra, $catalogue);
             $extras->push($extra);
         }
 
@@ -239,6 +239,59 @@ class ExtraController extends Controller
 
         return response()->json([
             'message' => 'Extras asociados correctamente',
+            'data' => new ExtraResource($extra),
+        ]);
+    }
+
+    public function syncHiddenProducts(Request $request, Extra $extra, XetuxCatalogueService $xetux)
+    {
+        if (! Schema::hasColumn('extras', 'hidden_xetux_product_ids')) {
+            return response()->json([
+                'message' => 'Falta la columna hidden_xetux_product_ids en extras. Ejecuta el SQL de la migración.',
+            ], 503);
+        }
+
+        $branchId = BranchScope::requestedBranchId($request);
+        if ($branchId !== null && $extra->branch_id !== null && (int) $extra->branch_id !== $branchId) {
+            abort(404);
+        }
+
+        if (! $extra->isDrinkFamily()) {
+            return response()->json([
+                'message' => 'Solo un extra de familia puede ocultar productos.',
+            ], 422);
+        }
+
+        $request->validate([
+            'product_ids' => ['present', 'array'],
+            'product_ids.*' => ['integer', 'min:1'],
+        ]);
+
+        $productIds = collect($request->input('product_ids', []))
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->unique()
+            ->values();
+
+        try {
+            $known = collect($xetux->flavorsForFamily((int) $extra->xetux_family_id))
+                ->pluck('product_id')
+                ->map(fn ($id) => (int) $id);
+            if ($known->isNotEmpty()) {
+                $productIds = $productIds->filter(fn ($id) => $known->contains($id))->values();
+            }
+        } catch (RuntimeException) {
+            // Si el catálogo no responde, se conservan los ids enviados.
+        }
+
+        $productIds = $productIds->all();
+
+        $extra->hidden_xetux_product_ids = $productIds;
+        $extra->save();
+        $xetux->applyDisplayedPrices(collect([$extra]));
+
+        return response()->json([
+            'message' => 'Productos de la familia actualizados',
             'data' => new ExtraResource($extra),
         ]);
     }

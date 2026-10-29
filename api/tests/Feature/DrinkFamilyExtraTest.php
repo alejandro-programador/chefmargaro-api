@@ -33,6 +33,7 @@ class DrinkFamilyExtraTest extends TestCase
             $table->unsignedInteger('xetux_product_id')->nullable();
             $table->unsignedInteger('xetux_item_id')->nullable();
             $table->unsignedSmallInteger('xetux_family_id')->nullable();
+            $table->json('hidden_xetux_product_ids')->nullable();
             $table->timestamps();
         });
 
@@ -113,6 +114,38 @@ class DrinkFamilyExtraTest extends TestCase
         $this->assertSame(2, $body[0]['product']['id']);
         $this->assertSame('AGUA MINALBA 600ML', $body[0]['product']['name']);
         $this->assertEqualsWithDelta(0.86206897, $body[0]['price'], 0.00000001);
+    }
+
+    public function test_hidden_family_product_stays_out_of_the_web_list_and_checkout(): void
+    {
+        $extra = Extra::create([
+            'title' => 'Agua',
+            'price_eur' => 1,
+            'xetux_family_id' => 2,
+            'hidden_xetux_product_ids' => [2],
+        ]);
+
+        app(XetuxCatalogueService::class)->applyDisplayedPrices(collect([$extra]));
+
+        $visible = collect($extra->flavorOptions)->pluck('product_id')->all();
+        $catalog = collect($extra->familyProductOptions);
+        $this->assertNotContains(2, $visible);
+        $this->assertContains(1, $visible);
+        $this->assertTrue($catalog->contains(
+            fn ($flavor) => (int) $flavor['product_id'] === 2 && $flavor['hidden'] === true
+        ));
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('ya no está disponible');
+
+        app(XetuxOrderService::class)->resolveCartLines([[
+            'type' => 'extra',
+            'extra_id' => $extra->extra_id,
+            'name' => 'Agua',
+            'quantity' => 1,
+            'unit_price' => 1,
+            'xetux_product_id' => 2,
+        ]]);
     }
 
     public function test_flavor_from_another_family_is_rejected(): void

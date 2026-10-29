@@ -27,6 +27,8 @@ class ExtraResource extends JsonResource
                 : null,
             'requires_flavor' => $this->isDrinkFamily(),
             'flavors' => $this->flavorOptions,
+            'hidden_product_ids' => $this->hiddenProductIds(),
+            'family_products' => $this->familyProductOptions,
             'title' => $this->title,
             'name' => $this->title, // Alias para compatibilidad con el frontend
             'description' => $this->description,

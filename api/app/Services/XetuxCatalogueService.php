@@ -170,7 +170,7 @@ class XetuxCatalogueService
                 continue;
             }
 
-            $extra->flavorOptions = $this->flavorsForFamily((int) $extra->xetux_family_id, $catalogue);
+            $extra->flavorOptions = $this->visibleFlavorsForExtra($extra, $catalogue);
         }
     }
 
@@ -752,6 +752,32 @@ class XetuxCatalogueService
         }
 
         return null;
+    }
+
+    /**
+     * Separa los productos visibles de los que el panel marcó como ocultos.
+     *
+     * @param  array<string, mixed>|null  $catalogue
+     * @return array<int, array{product_id: int, item_id: int, name: string, sku: string, price: float, net_price: float}>
+     */
+    public function visibleFlavorsForExtra(Extra $extra, ?array $catalogue = null): array
+    {
+        $hidden = array_flip($extra->hiddenProductIds());
+        $all = $this->flavorsForFamily((int) $extra->xetux_family_id, $catalogue);
+        $extra->familyProductOptions = array_map(function (array $flavor) use ($hidden) {
+            $flavor['hidden'] = isset($hidden[(int) $flavor['product_id']]);
+
+            return $flavor;
+        }, $all);
+
+        return array_values(array_map(function (array $flavor) {
+            unset($flavor['hidden']);
+
+            return $flavor;
+        }, array_filter(
+            $extra->familyProductOptions,
+            fn (array $flavor) => empty($flavor['hidden'])
+        )));
     }
 
     /**

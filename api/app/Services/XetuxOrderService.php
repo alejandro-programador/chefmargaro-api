@@ -1729,6 +1729,10 @@ class XetuxOrderService
             throw new RuntimeException('El sabor elegido no pertenece a «'.$title.'».');
         }
 
+        if (in_array($selectedId, $extra->hiddenProductIds(), true)) {
+            throw new RuntimeException('El sabor elegido ya no está disponible en «'.$title.'».');
+        }
+
         if (is_array($flavor)) {
             $line['xetux_product_id'] = (int) $flavor['product_id'];
             $line['xetux_item_id'] = (int) $flavor['item_id'];

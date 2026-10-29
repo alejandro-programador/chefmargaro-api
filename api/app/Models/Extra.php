@@ -38,6 +38,7 @@ class Extra extends Model
         'xetux_product_id',
         'xetux_item_id',
         'xetux_family_id',
+        'hidden_xetux_product_ids',
     ];
 
     /**
@@ -46,6 +47,13 @@ class Extra extends Model
      * @var array<int, array<string, mixed>>
      */
     public array $flavorOptions = [];
+
+    /**
+     * Todos los productos de la familia, incluidos los ocultos.
+     *
+     * @var array<int, array<string, mixed>>
+     */
+    public array $familyProductOptions = [];
 
     /**
      * Get the attributes that should be cast.
@@ -58,7 +66,26 @@ class Extra extends Model
             'price_eur' => 'decimal:2',
             'quantity' => 'integer',
             'is_active' => 'boolean',
+            'hidden_xetux_product_ids' => 'array',
         ];
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    public function hiddenProductIds(): array
+    {
+        $raw = $this->hidden_xetux_product_ids;
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        return collect($raw)
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /**
