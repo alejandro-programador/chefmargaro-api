@@ -45,6 +45,7 @@ Route::prefix('v1')->group(function () {
     
     // Extras
     Route::post('extras/sync-drink-families', [ExtraController::class, 'syncDrinkFamilies']);
+    Route::put('extras/{extra}/extras', [ExtraController::class, 'syncChildExtras']);
     Route::apiResource('extras', ExtraController::class);
     
     // Combos

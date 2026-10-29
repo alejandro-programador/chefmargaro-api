@@ -62,15 +62,21 @@ class WasabiGingerExtraTest extends TestCase
         $this->assertSame(1, $lines[0]['accompaniments'][0]['quantity']);
 
         $body = $this->body($service, $lines);
-        $this->assertSame(88, $body[0]['id']);
-        $this->assertSame('WASABI Y GENGIBRE', $body[0]['product']['name']);
-        $this->assertCount(2, $body[0]['products']);
-        $this->assertSame(133, $body[0]['products'][0]['id']);
-        $this->assertSame(1, $body[0]['products'][0]['quantity']);
-        $this->assertEquals(0, $body[0]['products'][0]['price']);
-        $this->assertSame('XPRO2610000173', $body[0]['products'][0]['product']['code']);
-        $this->assertSame(134, $body[0]['products'][1]['id']);
-        $this->assertSame('WASABI x1 | JENGIBRE x1', $body[0]['notes']);
+        $this->assertCount(2, $body);
+        $this->assertSame(133, $body[0]['id']);
+        $this->assertSame(1, $body[0]['quantity']);
+        $this->assertSame('XPRO2610000173', $body[0]['product']['code']);
+        $this->assertSame('WASABI', $body[0]['product']['name']);
+        $this->assertSame(134, $body[1]['id']);
+        $this->assertSame('XPRO2610000175', $body[1]['product']['code']);
+        $this->assertSame('JENGIBRE', $body[1]['product']['name']);
+        $charged = round(
+            ((float) $body[0]['price'] * (int) $body[0]['quantity'])
+            + ((float) $body[1]['price'] * (int) $body[1]['quantity']),
+            2
+        );
+        $this->assertEqualsWithDelta((float) $lines[0]['unit_price'], $charged, 0.02);
+        $this->assertNotSame(88, $body[0]['id']);
     }
 
     public function test_two_wasabi_packs_multiply_the_pieces(): void
@@ -89,10 +95,10 @@ class WasabiGingerExtraTest extends TestCase
         ]]);
 
         $body = $this->body($service, $lines);
-        $this->assertSame(2, $body[0]['quantity']);
-        $this->assertCount(1, $body[0]['products']);
-        $this->assertSame(133, $body[0]['products'][0]['id']);
-        $this->assertSame(4, $body[0]['products'][0]['quantity']);
+        $this->assertCount(1, $body);
+        $this->assertSame(133, $body[0]['id']);
+        $this->assertSame(4, $body[0]['quantity']);
+        $this->assertSame('XPRO2610000173', $body[0]['product']['code']);
         $this->assertSame('WASABI x4', $body[0]['notes']);
     }
 
@@ -120,10 +126,10 @@ class WasabiGingerExtraTest extends TestCase
             ->invoke($service, $order);
         $body = $this->body($service, $service->resolveCartLines($stored));
 
-        $this->assertSame(88, $body[0]['id']);
-        $this->assertSame(134, $body[0]['products'][0]['id']);
-        $this->assertSame(2, $body[0]['products'][0]['quantity']);
-        $this->assertSame('JENGIBRE', $body[0]['products'][0]['product']['name']);
+        $this->assertSame(134, $body[0]['id']);
+        $this->assertSame(2, $body[0]['quantity']);
+        $this->assertSame('JENGIBRE', $body[0]['product']['name']);
+        $this->assertSame('XPRO2610000175', $body[0]['product']['code']);
     }
 
     public function test_a_combination_that_is_not_two_pieces_is_rejected(): void

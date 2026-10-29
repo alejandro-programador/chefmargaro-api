@@ -161,23 +161,9 @@ class XetuxOrderService
                 continue;
             }
 
-            $xetuxProductId = (int) ($extraLine['xetux_product_id'] ?? 0);
-            if ($xetuxProductId <= 0) {
-                throw new RuntimeException(
-                    'El extra «'.($extraLine['name'] ?? '').'» no tiene producto Xetux vinculado.'
-                );
+            foreach ($this->extraOrderLines($extraLine, $context) as $extraBody) {
+                $body[] = $extraBody;
             }
-
-            $product = $this->resolveCatalogProduct($xetuxProductId, (string) ($extraLine['name'] ?? 'Extra'), $context);
-            $body[] = $this->nestAccompaniments(
-                $this->nestedCatalogProduct(
-                    $product,
-                    (int) ($extraLine['quantity'] ?? 1),
-                    $this->netPriceInsteadOfTaxed((int) ($product['id'] ?? $xetuxProductId), (float) ($extraLine['unit_price'] ?? 0))
-                ),
-                $extraLine,
-                $context
-            );
         }
 
         foreach ($products as $productLine) {
@@ -545,21 +531,12 @@ class XetuxOrderService
         }
 
         foreach ($comboExtras as $extraLine) {
-            $product = $this->resolveCatalogProduct(
-                (int) ($extraLine['xetux_product_id'] ?? 0),
-                (string) ($extraLine['name'] ?? 'Extra'),
-                $context
-            );
-            $nested[] = $this->nestAccompaniments(
-                $this->nestedCatalogProduct(
-                    $product,
-                    (int) ($extraLine['quantity'] ?? 1),
-                    $this->netPriceInsteadOfTaxed((int) ($product['id'] ?? 0), (float) ($extraLine['unit_price'] ?? 0))
-                ),
-                $extraLine,
-                $context
-            );
+            foreach ($this->extraOrderLines($extraLine, $context, true) as $extraBody) {
+                $nested[] = $extraBody;
+            }
         }
+
+        $nested = $this->appendFixedSideLines($nested, $comboLine, $groups, $context);
 
         $gatewayId = (int) ($comboProduct['id'] ?? $xetuxProductId);
         $sendId = $this->posItemIdForCombo($comboProduct, $xetuxProductId);
@@ -1017,8 +994,8 @@ class XetuxOrderService
     }
 
     /**
-     * La ración de camarones del combo (TOPPING Y RACIONES) llega con precio 0.
-     * Se envía con el priceNet de la ración vendible del catálogo.
+     * La ración de camarones del combo ya va incluida en el precio.
+     * Se envía la ración de la promoción (RACION 250GR CAMARONES) a precio 0.
      *
      * @param  array<int, array<string, mixed>>  $toppingProducts
      * @param  array<string, mixed>  $context
@@ -1026,27 +1003,15 @@ class XetuxOrderService
      */
     protected function shrimpRationSelections(array $toppingProducts, array $context): array
     {
-        $pricedNet = 0.0;
-        foreach ($context['productsById'] ?? [] as $product) {
-            if (! is_array($product) || ! $this->isShrimpRationLabel($product)) {
-                continue;
-            }
-            $net = round((float) ($product['net_price'] ?? 0), 8);
-            if ($net > $pricedNet) {
-                $pricedNet = $net;
-            }
-        }
-
         $selections = [];
         foreach ($toppingProducts as $product) {
             if (! is_array($product) || ! $this->isShrimpRationLabel($product)) {
                 continue;
             }
-            $ownNet = round((float) ($product['net_price'] ?? 0), 8);
             $selections[] = [
                 'product' => $product,
                 'quantity' => 1,
-                'price' => $ownNet > 0 ? $ownNet : $pricedNet,
+                'price' => 0.0,
             ];
         }
 
@@ -1448,6 +1413,10 @@ class XetuxOrderService
                 $bucket = 'rolls';
             } elseif (str_contains($familyName, 'SALSA')) {
                 $bucket = 'sauces';
+            } elseif (str_contains($familyName, 'GUARNIC')) {
+                $bucket = 'sides';
+            } elseif (str_contains($familyName, 'RACION') && ! str_contains($familyName, 'TOPPING')) {
+                $bucket = 'sides';
             } elseif (str_contains($familyName, 'TOPPING') || str_contains($familyName, 'RACION')) {
                 $bucket = 'toppings';
             }
@@ -1579,6 +1548,7 @@ class XetuxOrderService
                         $line['name'] = $combo->name;
                     }
                     $line['unit_price'] = $this->comboPriceForXetux($line, (int) $combo->xetux_product_id);
+                    $line['included_extras'] = $this->includedExtrasFromCombo($combo);
                 }
                 foreach (['rollsConSesamo', 'rollsConQuesoCrema', 'rollsConCebollin', 'rollsConQuesoCremaCebollin'] as $preferenceKey) {
                     $flag = $this->preferenceBool($line, $preferenceKey);
@@ -1875,6 +1845,215 @@ class XetuxOrderService
         $line['accompaniments'] = array_values($normalized);
 
         return $line;
+    }
+
+    /**
+     * Líneas de un extra. Wasabi y jengibre salen como los productos elegidos
+     * (SKU de cada pieza), no como el producto padre vinculado al extra.
+     *
+     * @param  array<string, mixed>  $extraLine
+     * @param  array<string, mixed>  $context
+     * @return array<int, array<string, mixed>>
+     */
+    protected function extraOrderLines(array $extraLine, array $context, bool $nestedInCombo = false): array
+    {
+        $pieces = $extraLine['accompaniments'] ?? null;
+        if (is_array($pieces) && $this->accompanimentPieces($pieces) !== []) {
+            return $this->wasabiGingerOrderLines($extraLine, $context);
+        }
+
+        $xetuxProductId = (int) ($extraLine['xetux_product_id'] ?? 0);
+        if ($xetuxProductId <= 0) {
+            if ($nestedInCombo) {
+                return [];
+            }
+            throw new RuntimeException(
+                'El extra «'.($extraLine['name'] ?? '').'» no tiene producto Xetux vinculado.'
+            );
+        }
+
+        $product = $this->resolveCatalogProduct($xetuxProductId, (string) ($extraLine['name'] ?? 'Extra'), $context);
+
+        return [
+            $this->nestedCatalogProduct(
+                $product,
+                (int) ($extraLine['quantity'] ?? 1),
+                $this->netPriceInsteadOfTaxed((int) ($product['id'] ?? $xetuxProductId), (float) ($extraLine['unit_price'] ?? 0))
+            ),
+        ];
+    }
+
+    /**
+     * @param  array<int, mixed>  $pieces
+     * @return array<int, array<string, mixed>>
+     */
+    protected function accompanimentPieces(array $pieces): array
+    {
+        $rows = [];
+        foreach ($pieces as $piece) {
+            if (! is_array($piece) || (int) ($piece['quantity'] ?? 0) <= 0) {
+                continue;
+            }
+            $rows[] = $piece;
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  array<string, mixed>  $extraLine
+     * @param  array<string, mixed>  $context
+     * @return array<int, array<string, mixed>>
+     */
+    protected function wasabiGingerOrderLines(array $extraLine, array $context): array
+    {
+        $options = [];
+        foreach (config('xetux.wasabi_ginger_options', []) as $option) {
+            if (! is_array($option)) {
+                continue;
+            }
+            $id = (int) ($option['id'] ?? 0);
+            if ($id > 0) {
+                $options[$id] = $option;
+            }
+        }
+
+        $packQty = max(1, (int) ($extraLine['quantity'] ?? 1));
+        $prepared = [];
+        $totalPieces = 0;
+        foreach ($this->accompanimentPieces($extraLine['accompaniments'] ?? []) as $piece) {
+            $id = (int) ($piece['xetux_product_id'] ?? $piece['xetux_item_id'] ?? 0);
+            $option = $options[$id] ?? null;
+            $sku = trim((string) ($piece['sku'] ?? ($option['sku'] ?? '')));
+            $name = trim((string) ($piece['product_name'] ?? ($option['name'] ?? 'Pieza')));
+            $product = $sku !== '' ? $this->catalogProductBySku($sku, $context) : null;
+            if (! is_array($product)) {
+                $product = $this->resolveCatalogProduct($id, $name, $context);
+            }
+            if ($sku !== '') {
+                $product['sku'] = $sku;
+            }
+            if ($name !== '') {
+                $product['name'] = $name;
+                $product['description'] = $name;
+            }
+            $quantity = (int) ($piece['quantity'] ?? 0) * $packQty;
+            $prepared[] = [$product, $quantity, $name];
+            $totalPieces += $quantity;
+        }
+
+        if ($prepared === [] || $totalPieces <= 0) {
+            throw new RuntimeException('El extra de wasabi y jengibre no tiene una combinación válida.');
+        }
+
+        $charge = round((float) ($extraLine['unit_price'] ?? 0) * $packQty, 8);
+        $unit = round($charge / $totalPieces, 8);
+        $lines = [];
+        $allocated = 0.0;
+        $last = count($prepared) - 1;
+        foreach ($prepared as $index => [$product, $quantity, $name]) {
+            $price = $index === $last
+                ? round(($charge - $allocated) / max(1, $quantity), 8)
+                : $unit;
+            $allocated += round($price * $quantity, 8);
+            $line = $this->nestedCatalogProduct($product, $quantity, $price);
+            if ($name !== '') {
+                $line['notes'] = $name.' x'.$quantity;
+            }
+            $lines[] = $line;
+        }
+
+        return $lines;
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     * @return array<string, mixed>|null
+     */
+    protected function catalogProductBySku(string $sku, array $context): ?array
+    {
+        foreach ($context['productsById'] ?? [] as $product) {
+            if (! is_array($product)) {
+                continue;
+            }
+            if ((string) ($product['sku'] ?? '') === $sku) {
+                return $product;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Guarniciones, raciones de la promoción y extras incluidos desde el panel.
+     *
+     * @param  array<int, array<string, mixed>>  $nested
+     * @param  array<string, mixed>  $comboLine
+     * @param  array<string, mixed>  $groups
+     * @param  array<string, mixed>  $context
+     * @return array<int, array<string, mixed>>
+     */
+    protected function appendFixedSideLines(array $nested, array $comboLine, array $groups, array $context): array
+    {
+        $seen = [];
+        foreach ($nested as $line) {
+            $seen[(int) ($line['id'] ?? 0)] = true;
+        }
+
+        $pending = [];
+        foreach ($groups['sides'] ?? [] as $product) {
+            if (is_array($product)) {
+                $pending[] = $product;
+            }
+        }
+        foreach ($comboLine['included_extras'] ?? [] as $extra) {
+            if (! is_array($extra)) {
+                continue;
+            }
+            $product = $this->resolveCatalogProduct(
+                (int) ($extra['xetux_product_id'] ?? 0),
+                (string) ($extra['product_name'] ?? 'Extra'),
+                $context
+            );
+            if ((int) ($product['id'] ?? 0) > 0) {
+                $pending[] = $product;
+            }
+        }
+
+        $comboQty = max(1, (int) ($comboLine['quantity'] ?? 1));
+        foreach ($pending as $product) {
+            $id = (int) ($product['id'] ?? 0);
+            if ($id <= 0 || isset($seen[$id])) {
+                continue;
+            }
+            $seen[$id] = true;
+            $nested[] = $this->nestedCatalogProduct($product, $comboQty, 0);
+        }
+
+        return $nested;
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    protected function includedExtrasFromCombo(Combo $combo): array
+    {
+        $combo->loadMissing('includedGroups.products');
+        $rows = [];
+        foreach ($combo->includedGroups as $group) {
+            if ((string) $group->type !== 'extra') {
+                continue;
+            }
+            foreach ($group->products as $product) {
+                $rows[] = [
+                    'product_name' => (string) $product->product_name,
+                    'quantity' => 1,
+                    'xetux_product_id' => (int) $product->xetux_product_id,
+                ];
+            }
+        }
+
+        return $rows;
     }
 
     /**

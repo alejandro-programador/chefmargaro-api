@@ -10,6 +10,7 @@ use App\Support\BranchScope;
 use App\Support\PublicStorageUrl;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -101,9 +102,12 @@ class ComboController extends Controller
         if ($branchId !== null && $combo->branch_id !== null && (int) $combo->branch_id !== $branchId) {
             abort(404);
         }
-        $combo->load(['branch', 'extras', 'includedGroups.products']);
+        $combo->load($this->comboDetailRelations());
         $xetux->applyDisplayedComboPrices([$combo]);
         $xetux->applyDisplayedPrices($combo->extras);
+        if (Schema::hasTable('extra_extra')) {
+            $xetux->applyDisplayedPrices($combo->extras->flatMap->childExtras);
+        }
         return new ComboResource($combo);
     }
 
@@ -220,8 +224,8 @@ class ComboController extends Controller
 
         $request->validate([
             'groups' => ['present', 'array'],
-            'groups.*.type' => ['required', 'string', 'in:sauce,drink'],
-            'groups.*.name' => ['required', 'string', 'max:100'],
+            'groups.*.type' => ['required', 'string', 'in:sauce,drink,extra'],
+            'groups.*.name' => ['nullable', 'string', 'max:100'],
             'groups.*.max_quantity' => ['required', 'integer', 'min:1', 'max:99'],
             'groups.*.products' => ['present', 'array', 'min:1'],
             'groups.*.products.*.xetux_product_id' => ['required', 'integer'],
@@ -236,9 +240,16 @@ class ComboController extends Controller
 
             foreach ($groupsInput as $groupIndex => $groupData) {
                 $groupType = $groupData['type'];
+                $defaultNames = [
+                    'sauce' => 'Salsas',
+                    'drink' => 'Bebida',
+                    'extra' => 'Extras',
+                ];
                 $group = $combo->includedGroups()->create([
                     'type' => $groupType,
-                    'name' => $groupData['name'],
+                    'name' => trim((string) ($groupData['name'] ?? '')) !== ''
+                        ? $groupData['name']
+                        : ($defaultNames[$groupType] ?? 'Incluidos'),
                     'max_quantity' => (int) $groupData['max_quantity'],
                     'sort_order' => (int) $groupIndex,
                 ]);
@@ -315,5 +326,18 @@ class ComboController extends Controller
             'xetux_item_id' => (int) $match['item_id'],
             'xetux_family_id' => (int) $match['family_id'],
         ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function comboDetailRelations(): array
+    {
+        $relations = ['branch', 'extras', 'includedGroups.products'];
+        if (Schema::hasTable('extra_extra')) {
+            $relations[] = 'extras.childExtras';
+        }
+
+        return $relations;
     }
 }

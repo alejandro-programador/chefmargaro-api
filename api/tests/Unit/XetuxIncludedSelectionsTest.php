@@ -4,6 +4,8 @@ namespace Tests\Unit;
 
 use App\Services\XetuxCatalogueService;
 use App\Services\XetuxOrderService;
+use Illuminate\Support\Facades\Http;
+use ReflectionMethod;
 use Tests\TestCase;
 
 class XetuxIncludedSelectionsTest extends TestCase
@@ -364,7 +366,7 @@ class XetuxIncludedSelectionsTest extends TestCase
         $this->assertStringContainsString('Sin sésamo.', $frios['notes']);
     }
 
-    public function test_shrimp_ration_uses_priced_catalog_product_when_promo_price_is_zero(): void
+    public function test_shrimp_ration_stays_free_because_the_mix_combo_already_includes_it(): void
     {
         $service = new XetuxOrderService(new XetuxCatalogueService);
         $ration = [
@@ -406,8 +408,71 @@ class XetuxIncludedSelectionsTest extends TestCase
 
         $sent = collect($line['products'])->firstWhere('id', 52);
         $this->assertNotNull($sent);
-        $this->assertSame(6.03, $sent['price']);
+        $this->assertEquals(0, $sent['price']);
+        $this->assertSame('XPRO2509000008', $sent['product']['code']);
         $this->assertSame('RACION 250GR CAMARONES', $sent['product']['name']);
+    }
+
+    public function test_guarniciones_and_recargado_rations_are_included_at_price_zero(): void
+    {
+        config([
+            'xetux.api_key' => 'test-key',
+            'xetux.catalogue_url' => 'https://xetux.test/catalog',
+        ]);
+        Http::fake([
+            'xetux.test/*' => Http::response([
+                'success' => true,
+                'data' => [
+                    'products' => [
+                        ['id' => '127', 'name' => 'COMBO FAMILIAR', 'sku' => 'XPROM-FAM', 'priceNet' => '18.97', 'combo' => true],
+                        ['id' => '130', 'name' => 'COMBO RECARGADO', 'sku' => 'XPROM-REC', 'priceNet' => '30', 'combo' => true],
+                        ['id' => '100', 'name' => 'COLESLAW FAMILIAR 250 G', 'description' => 'COLESLAW FAMILIAR 250 G', 'sku' => 'XPRO2605000105', 'priceNet' => '0', 'combo' => false],
+                        ['id' => '101', 'name' => 'RACION PAPAS FRITAS 300 GR', 'description' => 'PAPAS FRITAS FAMILIAR', 'sku' => 'XPRO2605000107', 'priceNet' => '0', 'combo' => false],
+                        ['id' => '131', 'name' => 'CAMARONES RECARGADO 300G', 'description' => 'CAMARONES RECARGADO 300G', 'sku' => 'XPRO2610000163', 'priceNet' => '0', 'combo' => false],
+                        ['id' => '132', 'name' => 'ENSALADA DINAMITA R 300G', 'description' => 'ENSALADA DINAMITA R 300G', 'sku' => 'XPRO2610000165', 'priceNet' => '0', 'combo' => false],
+                    ],
+                    'familyPromotions' => [
+                        ['parentProductId' => '127', 'familyPromotionId' => '18', 'name' => 'GUARNICIONES'],
+                        ['parentProductId' => '130', 'familyPromotionId' => '33', 'name' => 'RACIONES.'],
+                    ],
+                    'productPromotions' => [
+                        ['parentProductId' => '127', 'familyPromotionId' => '18', 'productId' => '100'],
+                        ['parentProductId' => '127', 'familyPromotionId' => '18', 'productId' => '101'],
+                        ['parentProductId' => '130', 'familyPromotionId' => '33', 'productId' => '131'],
+                        ['parentProductId' => '130', 'familyPromotionId' => '33', 'productId' => '132'],
+                    ],
+                ],
+            ]),
+        ]);
+
+        $service = new XetuxOrderService(new XetuxCatalogueService);
+        $context = (new ReflectionMethod(XetuxOrderService::class, 'promotionContext'))->invoke($service);
+
+        $familiar = $service->mapComboBodyLine([
+            'xetux_product_id' => 127,
+            'name' => 'Combo Familiar',
+            'quantity' => 1,
+            'unit_price' => 22,
+            'combinaciones' => [],
+        ], [], $context);
+        $familiarCodes = collect($familiar['products'])->map(fn ($line) => $line['product']['code'])->all();
+        $this->assertEqualsCanonicalizing(['XPRO2605000105', 'XPRO2605000107'], $familiarCodes);
+        foreach ($familiar['products'] as $productLine) {
+            $this->assertEquals(0, $productLine['price']);
+        }
+
+        $recargado = $service->mapComboBodyLine([
+            'xetux_product_id' => 130,
+            'name' => 'Combo Recargado',
+            'quantity' => 1,
+            'unit_price' => 35,
+            'combinaciones' => [],
+        ], [], $context);
+        $recargadoCodes = collect($recargado['products'])->map(fn ($line) => $line['product']['code'])->all();
+        $this->assertEqualsCanonicalizing(['XPRO2610000163', 'XPRO2610000165'], $recargadoCodes);
+        foreach ($recargado['products'] as $productLine) {
+            $this->assertEquals(0, $productLine['price']);
+        }
     }
 
     public function test_roll_without_sesamo_or_cream_cheese_sends_remove_under_additionals(): void

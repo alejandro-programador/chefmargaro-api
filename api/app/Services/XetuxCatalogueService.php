@@ -507,11 +507,22 @@ class XetuxCatalogueService
      * Productos Xetux permitidos como incluidos en combos (salsas / bebidas).
      * No aplica unicidad: el mismo producto puede asociarse a varios combos.
      *
-     * @return array{sauces: array<int, array<string, mixed>>, drinks: array<int, array<string, mixed>>}
+     * @return array{sauces: array<int, array<string, mixed>>, drinks: array<int, array<string, mixed>>, extras: array<int, array<string, mixed>>}
      */
     public function includedLinkableProducts(): array
     {
         $catalogue = $this->fetchCatalogue();
+        $extras = array_values(array_filter(
+            $this->mapLinkableProducts(
+                $catalogue,
+                config('xetux.included_extra_family_ids', [10, 13, 18, 33]),
+                []
+            ),
+            fn (array $product) => ! str_contains(
+                $this->normalizeIncludedLabel((string) ($product['product_name'] ?? '')),
+                'TOPPING'
+            )
+        ));
 
         return [
             'sauces' => $this->mapLinkableProducts(
@@ -524,7 +535,17 @@ class XetuxCatalogueService
                 config('xetux.included_drink_family_ids', [2, 4, 5, 30, 31]),
                 []
             ),
+            'extras' => $extras,
         ];
+    }
+
+    protected function normalizeIncludedLabel(string $value): string
+    {
+        $value = strtoupper(trim($value));
+
+        return strtr($value, [
+            'Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ñ' => 'N',
+        ]);
     }
 
     /**
@@ -538,7 +559,8 @@ class XetuxCatalogueService
         $catalogue ??= $this->fetchCatalogue();
         $sauceFamilies = config('xetux.included_sauce_family_ids', [24]);
         $drinkFamilies = config('xetux.included_drink_family_ids', [2, 4, 5, 30, 31]);
-        $allowed = array_values(array_unique(array_merge($sauceFamilies, $drinkFamilies)));
+        $extraFamilies = config('xetux.included_extra_family_ids', [10, 13, 18, 33]);
+        $allowed = array_values(array_unique(array_merge($sauceFamilies, $drinkFamilies, $extraFamilies)));
 
         $product = collect($catalogue['productList'] ?? [])
             ->first(function ($p) use ($xetuxProductId, $allowed) {
@@ -551,7 +573,18 @@ class XetuxCatalogueService
         }
 
         $familyId = (int) ($product['familyId'] ?? 0);
-        $type = in_array($familyId, $sauceFamilies, true) ? 'sauce' : 'drink';
+        $label = $this->normalizeIncludedLabel(trim(
+            (string) ($product['productDescription'] ?? '').' '.(string) ($product['productName'] ?? '')
+        ));
+        if (in_array($familyId, $sauceFamilies, true)) {
+            $type = 'sauce';
+        } elseif (in_array($familyId, $drinkFamilies, true)) {
+            $type = 'drink';
+        } elseif (in_array($familyId, $extraFamilies, true) && ! str_contains($label, 'TOPPING')) {
+            $type = 'extra';
+        } else {
+            return null;
+        }
 
         return [
             'product_id' => (int) ($product['productId'] ?? 0),

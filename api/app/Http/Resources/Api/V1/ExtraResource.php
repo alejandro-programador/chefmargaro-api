@@ -34,6 +34,12 @@ class ExtraResource extends JsonResource
             'price_eur' => (float) $this->price_eur,
             'quantity' => (int) $this->quantity,
             'is_active' => (bool) $this->is_active,
+            'child_extra_ids' => $this->whenLoaded('childExtras', function () {
+                return $this->childExtras->pluck('extra_id')->map(fn ($id) => (int) $id)->values();
+            }),
+            'extras' => $this->whenLoaded('childExtras', function () {
+                return ExtraResource::collection($this->childExtras);
+            }),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

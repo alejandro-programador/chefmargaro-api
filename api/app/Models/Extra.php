@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /**
  * Extra Model
@@ -86,6 +87,16 @@ class Extra extends Model
         return $this->belongsToMany(Combo::class, 'combo_extra', 'extra_id', 'combo_id')
             ->withPivot('sort_order')
             ->orderBy('sort_order');
+    }
+
+    /**
+     * Otros extras que se ofrecen junto a este.
+     */
+    public function childExtras(): BelongsToMany
+    {
+        return $this->belongsToMany(Extra::class, 'extra_extra', 'parent_extra_id', 'child_extra_id')
+            ->withPivot('sort_order')
+            ->orderByPivot('sort_order');
     }
 
     /**

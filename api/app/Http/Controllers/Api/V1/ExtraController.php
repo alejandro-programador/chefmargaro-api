@@ -9,6 +9,7 @@ use App\Services\XetuxCatalogueService;
 use App\Support\BranchScope;
 use App\Support\PublicStorageUrl;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -139,6 +140,10 @@ class ExtraController extends Controller
             abort(404);
         }
         $extra->load('products');
+        if (Schema::hasTable('extra_extra')) {
+            $extra->load('childExtras');
+            $xetux->applyDisplayedPrices($extra->childExtras);
+        }
         $xetux->applyDisplayedPrices(collect([$extra]));
         return new ExtraResource($extra);
     }
@@ -195,6 +200,45 @@ class ExtraController extends Controller
         $extra->update($data);
         return response()->json([
             'message' => 'Extra updated successfully',
+            'data' => new ExtraResource($extra),
+        ]);
+    }
+
+    public function syncChildExtras(Request $request, Extra $extra, XetuxCatalogueService $xetux)
+    {
+        if (! Schema::hasTable('extra_extra')) {
+            return response()->json([
+                'message' => 'Falta la tabla extra_extra. Ejecuta php artisan migrate en la API.',
+            ], 503);
+        }
+
+        $branchId = BranchScope::requestedBranchId($request);
+        if ($branchId !== null && $extra->branch_id !== null && (int) $extra->branch_id !== $branchId) {
+            abort(404);
+        }
+
+        $request->validate([
+            'extra_ids' => ['present', 'array'],
+            'extra_ids.*' => ['integer', 'exists:extras,extra_id'],
+        ]);
+
+        $extraIds = collect($request->input('extra_ids', []))
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0 && $id !== (int) $extra->extra_id)
+            ->unique()
+            ->values();
+
+        $syncData = [];
+        foreach ($extraIds as $index => $extraId) {
+            $syncData[$extraId] = ['sort_order' => (int) $index];
+        }
+
+        $extra->childExtras()->sync($syncData);
+        $extra->load(['products', 'childExtras']);
+        $xetux->applyDisplayedPrices(collect([$extra])->merge($extra->childExtras));
+
+        return response()->json([
+            'message' => 'Extras asociados correctamente',
             'data' => new ExtraResource($extra),
         ]);
     }

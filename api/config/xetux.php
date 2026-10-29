@@ -12,6 +12,8 @@ return [
     'included_sauce_family_ids' => [24],
     // Bebidas elegibles como incluidas en combos (aguas, té, jugos, refrescos).
     'included_drink_family_ids' => [2, 4, 5, 30, 31],
+    // Acompañantes que pueden ir incluidos (raciones, guarniciones). La 13 también trae toppings; esos se filtran al listar.
+    'included_extra_family_ids' => [10, 13, 18, 33],
 
     // Wasabi y Jengibre: 1 euro, y el cliente reparte 2 piezas.
     'wasabi_ginger_pieces' => 2,
