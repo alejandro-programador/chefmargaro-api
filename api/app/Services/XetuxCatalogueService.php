@@ -663,6 +663,7 @@ class XetuxCatalogueService
      */
     public function flavorsForFamily(int $familyId, ?array $catalogue = null): array
     {
+        $familyId = $this->canonicalDrinkFamilyId($familyId);
         if ($familyId <= 0 || ! array_key_exists($familyId, config('xetux.drink_extra_families', []))) {
             return [];
         }
@@ -670,15 +671,19 @@ class XetuxCatalogueService
         $catalogue ??= $this->fetchCatalogue();
 
         $items = collect($catalogue['productList'] ?? [])
-            ->filter(fn ($product) => (int) ($product['familyId'] ?? 0) === $familyId)
-            ->map(function ($product) use ($familyId) {
-                $description = trim((string) ($product['productDescription'] ?? ''));
+            ->filter(fn ($product) => $this->belongsToDrinkFamily($product, $familyId))
+            ->map(function ($product) {
                 $name = trim((string) ($product['productName'] ?? ''));
-                $label = $description !== '' ? $description : $name;
+                $description = trim((string) ($product['productDescription'] ?? ''));
+                // En Aguas la descripción viene repetida ("AGUA NEVADA 600 ML")
+                // en productos distintos. El nombre del catálogo es el sabor real.
+                $label = $name !== '' ? $name : $description;
                 $productId = (int) ($product['productId'] ?? 0);
                 $net = round((float) ($product['productSalePriceNet'] ?? $this->netPriceFromRaw($product)), 8);
                 $price = round((float) ($product['productSalePriceBaseWithTax'] ?? 0), 2);
-                $label = $this->drinkFlavorLabel($familyId, $label, $price, $productId);
+                if ($label === '') {
+                    $label = 'Producto '.$productId;
+                }
 
                 return [
                     'product_id' => $productId,
@@ -735,6 +740,56 @@ class XetuxCatalogueService
             ->all();
     }
 
+    public function canonicalDrinkFamilyId(int $familyId): int
+    {
+        $aliases = config('xetux.drink_family_aliases', []);
+
+        return (int) ($aliases[$familyId] ?? $familyId);
+    }
+
+    /**
+     * Ids con los que puede estar guardado el extra de esta familia (incluye alias viejos).
+     *
+     * @return array<int, int>
+     */
+    public function drinkFamilyStoredIds(int $familyId): array
+    {
+        $familyId = $this->canonicalDrinkFamilyId($familyId);
+        $ids = [$familyId];
+        foreach (config('xetux.drink_family_aliases', []) as $storedId => $canonicalId) {
+            if ((int) $canonicalId === $familyId) {
+                $ids[] = (int) $storedId;
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
+     * @param  array<string, mixed>  $product
+     */
+    protected function belongsToDrinkFamily(array $product, int $familyId): bool
+    {
+        $productFamily = (int) ($product['familyId'] ?? 0);
+        $moves = config('xetux.one_liter_products_in_family', []);
+        $name = (string) ($product['productName'] ?? '');
+        if ($this->isOneLiterSodaName($name) && isset($moves[$productFamily])) {
+            return $familyId === (int) $moves[$productFamily];
+        }
+
+        return $productFamily === $familyId;
+    }
+
+    protected function isOneLiterSodaName(string $name): bool
+    {
+        $label = $this->normalizeCatalogLabel($name);
+        if (preg_match('/\b1\s*5/', $label) === 1) {
+            return false;
+        }
+
+        return preg_match('/\b1\s*L\b/', $label) === 1;
+    }
+
     /**
      * @param  array<string, mixed>|null  $catalogue
      * @return array{product_id: int, item_id: int, name: string, sku: string, price: float}|null
@@ -778,27 +833,5 @@ class XetuxCatalogueService
             $extra->familyProductOptions,
             fn (array $flavor) => empty($flavor['hidden'])
         )));
-    }
-
-    /**
-     * En Aguas, los productos a REF 2 siguen nombrados como Nevada 600 ml.
-     * Ese precio es el del agua gasificada de 1.5L (la de 600 ml queda en REF 1).
-     */
-    protected function drinkFlavorLabel(int $familyId, string $label, float $price, int $productId): string
-    {
-        $label = $label !== '' ? $label : 'Producto '.$productId;
-        if ($familyId !== 2 || abs($price - 2.0) > 0.02) {
-            return $label;
-        }
-
-        $normalized = strtoupper(strtr($label, [
-            'Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ñ' => 'N',
-            'á' => 'A', 'é' => 'E', 'í' => 'I', 'ó' => 'O', 'ú' => 'U', 'ñ' => 'N',
-        ]));
-        if (str_contains($normalized, 'GASIFIC')) {
-            return $label;
-        }
-
-        return 'Agua gasificada 1.5L';
     }
 }

@@ -21,9 +21,11 @@ class ExtraResource extends JsonResource
             'branch_id' => $this->branch_id,
             'xetux_product_id' => $this->xetux_product_id,
             'xetux_item_id' => $this->xetux_item_id,
-            'xetux_family_id' => $this->xetux_family_id,
+            'xetux_family_id' => $this->isDrinkFamily()
+                ? $this->resolvedDrinkFamilyId()
+                : $this->xetux_family_id,
             'xetux_family_name' => $this->isDrinkFamily()
-                ? (config('xetux.drink_extra_families')[(int) $this->xetux_family_id]['title'] ?? null)
+                ? (config('xetux.drink_extra_families')[$this->resolvedDrinkFamilyId()]['title'] ?? null)
                 : null,
             'requires_flavor' => $this->isDrinkFamily(),
             'flavors' => $this->flavorOptions,

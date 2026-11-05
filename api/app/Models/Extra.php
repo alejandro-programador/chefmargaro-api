@@ -135,9 +135,19 @@ class Extra extends Model
             return false;
         }
 
-        $familyId = (int) $this->xetux_family_id;
+        return $this->resolvedDrinkFamilyId() > 0
+            && array_key_exists($this->resolvedDrinkFamilyId(), config('xetux.drink_extra_families', []));
+    }
 
-        return $familyId > 0 && array_key_exists($familyId, config('xetux.drink_extra_families', []));
+    /**
+     * La familia 31 del extra ya creado corresponde a Refrescos 1L (2033) en el catálogo.
+     */
+    public function resolvedDrinkFamilyId(): int
+    {
+        $familyId = (int) $this->xetux_family_id;
+        $aliases = config('xetux.drink_family_aliases', []);
+
+        return (int) ($aliases[$familyId] ?? $familyId);
     }
 
     /**

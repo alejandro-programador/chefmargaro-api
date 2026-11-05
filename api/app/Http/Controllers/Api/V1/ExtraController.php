@@ -70,7 +70,7 @@ class ExtraController extends Controller
             $flavors = $xetux->flavorsForFamily($familyId, $catalogue);
             $extra = Extra::query()
                 ->whereNull('xetux_product_id')
-                ->where('xetux_family_id', $familyId)
+                ->whereIn('xetux_family_id', $xetux->drinkFamilyStoredIds($familyId))
                 ->first();
 
             if (! $extra) {
@@ -348,6 +348,7 @@ class ExtraController extends Controller
         int $familyId,
         ?int $excludeExtraId = null
     ): array {
+        $familyId = $xetux->canonicalDrinkFamilyId($familyId);
         if (! array_key_exists($familyId, config('xetux.drink_extra_families', []))) {
             throw ValidationException::withMessages([
                 'xetux_family_id' => ['Esa familia no está habilitada como extra de bebida.'],
@@ -356,7 +357,7 @@ class ExtraController extends Controller
 
         $alreadyLinked = Extra::query()
             ->whereNull('xetux_product_id')
-            ->where('xetux_family_id', $familyId)
+            ->whereIn('xetux_family_id', $xetux->drinkFamilyStoredIds($familyId))
             ->when($excludeExtraId !== null, fn ($query) => $query->where('extra_id', '!=', $excludeExtraId))
             ->exists();
 

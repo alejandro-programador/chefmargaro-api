@@ -57,30 +57,54 @@ class DrinkFamilyExtraTest extends TestCase
         $this->assertNotEmpty($extra->flavorOptions);
     }
 
-    public function test_family_flavors_list_products_and_disambiguate_duplicate_names(): void
+    public function test_family_flavors_use_catalog_name_and_list_every_product(): void
     {
-        $flavors = app(XetuxCatalogueService::class)->flavorsForFamily(2);
+        $flavors = collect(app(XetuxCatalogueService::class)->flavorsForFamily(2));
 
-        $nevada = collect($flavors)->filter(
-            fn ($flavor) => str_contains($flavor['name'], 'AGUA NEVADA')
-        )->values();
-
-        $this->assertCount(1, $nevada);
-        $this->assertSame('AGUA NEVADA 600 ML', $nevada[0]['name']);
-        $this->assertSame(1, $nevada[0]['product_id']);
-        $this->assertSame('XPROD200001', $nevada[0]['sku']);
-        $this->assertSame(1.0, $nevada[0]['price']);
-        $this->assertFalse(collect($flavors)->contains(
+        $this->assertSame(
+            [1, 2, 65, 66, 90, 91],
+            $flavors->pluck('product_id')->sort()->values()->all()
+        );
+        $expected = [
+            1 => 'AGUA NEVADA 600 ML',
+            2 => 'AGUA MINALBA 600ML',
+            65 => 'AGUA GASIFICADA PARCHITA 355ML',
+            66 => 'AGUA GASIFICADA PARCHITA 1.5L',
+            90 => 'AGUA GASIFICADA MANZANA 355ML',
+            91 => 'AGUA GASIFICADA MANZANA 1.5L',
+        ];
+        foreach ($expected as $productId => $name) {
+            $this->assertSame($name, $flavors->firstWhere('product_id', $productId)['name']);
+        }
+        $this->assertSame(1.0, $flavors->firstWhere('product_id', 65)['price']);
+        $this->assertSame(2.0, $flavors->firstWhere('product_id', 66)['price']);
+        $this->assertSame(2.0, $flavors->firstWhere('product_id', 91)['price']);
+        $this->assertFalse($flavors->contains(
             fn ($flavor) => str_contains($flavor['name'], 'XPROD') || str_contains($flavor['name'], 'XPBOD')
         ));
-        $this->assertTrue(collect($flavors)->contains(
-            fn ($flavor) => $flavor['product_id'] === 2 && $flavor['name'] === 'AGUA MINALBA 600ML'
-        ));
-        $gas = collect($flavors)->firstWhere('product_id', 66);
-        $this->assertNotNull($gas);
-        $this->assertSame('Agua gasificada 1.5L', $gas['name']);
-        $this->assertSame(2.0, $gas['price']);
         $this->assertSame([], app(XetuxCatalogueService::class)->flavorsForFamily(99));
+    }
+
+    public function test_one_liter_sodas_follow_the_current_catalog_family(): void
+    {
+        $fromStoredFamily = collect(app(XetuxCatalogueService::class)->flavorsForFamily(31));
+        $fromCatalogFamily = collect(app(XetuxCatalogueService::class)->flavorsForFamily(2033));
+
+        $this->assertSame(
+            $fromCatalogFamily->pluck('product_id')->sort()->values()->all(),
+            $fromStoredFamily->pluck('product_id')->sort()->values()->all()
+        );
+        $this->assertSame(
+            [93, 94, 95],
+            $fromStoredFamily->pluck('product_id')->sort()->values()->all()
+        );
+        $this->assertSame('COCA-COLA 1L', $fromStoredFamily->firstWhere('product_id', 93)['name']);
+        $this->assertSame('PEPSI 1L', $fromStoredFamily->firstWhere('product_id', 94)['name']);
+        $this->assertSame(1.5, $fromStoredFamily->firstWhere('product_id', 94)['price']);
+
+        $oneAndHalf = collect(app(XetuxCatalogueService::class)->flavorsForFamily(30));
+        $this->assertSame([3], $oneAndHalf->pluck('product_id')->all());
+        $this->assertSame('COCA COLA 1.5 L', $oneAndHalf->first()['name']);
     }
 
     public function test_checkout_line_keeps_selected_flavor_for_xetux(): void
@@ -228,9 +252,9 @@ class DrinkFamilyExtraTest extends TestCase
                     ],
                     [
                         'id' => '65',
-                        'name' => 'AGUA NEVADA 600 ML',
+                        'name' => 'AGUA GASIFICADA PARCHITA 355ML',
                         'description' => 'AGUA NEVADA 600 ML',
-                        'sku' => 'XPROD200065',
+                        'sku' => 'XPBOD2603000006',
                         'familyId' => '2',
                         'priceNet' => '0.86206897',
                     ],
@@ -244,9 +268,25 @@ class DrinkFamilyExtraTest extends TestCase
                     ],
                     [
                         'id' => '66',
-                        'name' => 'AGUA NEVADA 600 ML',
+                        'name' => 'AGUA GASIFICADA PARCHITA 1.5L',
                         'description' => 'AGUA NEVADA 600 ML',
                         'sku' => 'XPBOD2603000008',
+                        'familyId' => '2',
+                        'priceNet' => '1.72413793',
+                    ],
+                    [
+                        'id' => '90',
+                        'name' => 'AGUA GASIFICADA MANZANA 355ML',
+                        'description' => 'AGUA NEVADA 600 ML',
+                        'sku' => 'XPBOD2604000012',
+                        'familyId' => '2',
+                        'priceNet' => '0.86206897',
+                    ],
+                    [
+                        'id' => '91',
+                        'name' => 'AGUA GASIFICADA MANZANA 1.5L',
+                        'description' => 'AGUA NEVADA 600 ML',
+                        'sku' => 'XPBOD2604000014',
                         'familyId' => '2',
                         'priceNet' => '1.72413793',
                     ],
@@ -257,6 +297,38 @@ class DrinkFamilyExtraTest extends TestCase
                         'sku' => 'XPROD200014',
                         'familyId' => '4',
                         'priceNet' => '1.72413793',
+                    ],
+                    [
+                        'id' => '3',
+                        'name' => 'COCA COLA 1.5 L',
+                        'description' => 'COCA COLA 1.5 L',
+                        'sku' => 'XPROD200003',
+                        'familyId' => '30',
+                        'priceNet' => '1.72413793',
+                    ],
+                    [
+                        'id' => '93',
+                        'name' => 'COCA-COLA 1L',
+                        'description' => 'COCA COLA 1.5 L',
+                        'sku' => 'XPBOD2604000016',
+                        'familyId' => '30',
+                        'priceNet' => '1.29310345',
+                    ],
+                    [
+                        'id' => '94',
+                        'name' => 'PEPSI 1L',
+                        'description' => 'COCA COLA 1.5 L',
+                        'sku' => 'XPBOD2604000018',
+                        'familyId' => '2033',
+                        'priceNet' => '1.29310345',
+                    ],
+                    [
+                        'id' => '95',
+                        'name' => 'CHINOTTO 1L',
+                        'description' => 'COCA COLA 1.5 L',
+                        'sku' => 'XPBOD2604000020',
+                        'familyId' => '2033',
+                        'priceNet' => '1.29310345',
                     ],
                 ],
             ],

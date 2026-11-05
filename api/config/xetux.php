@@ -11,7 +11,7 @@ return [
     // Productos incluidos en combos (sin costo): salsas gratuitas vs extras de salsa de pago (family 25).
     'included_sauce_family_ids' => [24],
     // Bebidas elegibles como incluidas en combos (aguas, té, jugos, refrescos).
-    'included_drink_family_ids' => [2, 4, 5, 30, 31],
+    'included_drink_family_ids' => [2, 4, 5, 30, 2033],
     // Acompañantes que pueden ir incluidos (raciones, guarniciones). La 13 también trae toppings; esos se filtran al listar.
     'included_extra_family_ids' => [10, 13, 18, 33],
 
@@ -23,10 +23,18 @@ return [
     ],
 
     // Un extra por familia: el cliente elige el sabor (producto) al agregarlo.
+    // El extra de Refresco 1L se creó con la familia 31. En el catálogo actual es 2033.
+    'drink_family_aliases' => [
+        31 => 2033,
+    ],
+    // COCA-COLA 1L sigue en la familia 30, con la descripción del 1.5L. El nombre lo identifica.
+    'one_liter_products_in_family' => [
+        30 => 2033,
+    ],
     'drink_extra_families' => [
         2 => ['title' => 'Agua', 'description' => 'Elige el agua.'],
         4 => ['title' => 'Té', 'description' => 'Elige el té.'],
-        31 => ['title' => 'Refresco 1L', 'description' => 'Elige el refresco de 1 litro.'],
+        2033 => ['title' => 'Refresco 1L', 'description' => 'Elige el refresco de 1 litro.'],
         30 => ['title' => 'Refresco 1.5L', 'description' => 'Elige el refresco de 1.5 litros.'],
         5 => ['title' => 'Jugos', 'description' => 'Elige el jugo.'],
     ],
