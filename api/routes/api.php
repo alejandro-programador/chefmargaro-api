@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\V1\UserBranchAccessController;
 use App\Http\Controllers\Api\V1\LogController;
 use App\Http\Controllers\Api\V1\PermissionController;
 use App\Http\Controllers\Api\V1\XetuxCatalogueController;
+use App\Http\Controllers\Api\V1\XetuxProductMappingController;
 use App\Http\Controllers\Api\V1\BcvExchangeRateController;
 use App\Http\Controllers\Api\V1\DeliveryPriceController;
 use Illuminate\Support\Facades\Route;
@@ -32,6 +33,7 @@ Route::prefix('v1')->group(function () {
     Route::get('xetux/catalogue/extra-products', [XetuxCatalogueController::class, 'extraProducts']);
     Route::get('xetux/catalogue/included-products', [XetuxCatalogueController::class, 'includedProducts']);
     Route::get('xetux/catalogue/roll-combination-options', [XetuxCatalogueController::class, 'rollCombinationOptions']);
+    Route::apiResource('xetux-product-mappings', XetuxProductMappingController::class);
 
     // Branches
     Route::apiResource('branches', BranchController::class);

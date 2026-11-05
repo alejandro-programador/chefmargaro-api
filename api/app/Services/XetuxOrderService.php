@@ -6,7 +6,9 @@ use App\Models\Combo;
 use App\Models\Customer;
 use App\Models\Extra;
 use App\Models\Order;
+use App\Models\XetuxProductMapping;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 
 class XetuxOrderService
@@ -14,6 +16,13 @@ class XetuxOrderService
     public function __construct(
         protected XetuxCatalogueService $catalogue
     ) {}
+
+    /**
+     * Nombres del catálogo según la pantalla de mapeos. Vacío si la tabla aún no existe.
+     *
+     * @var array<string, string>|null
+     */
+    protected ?array $catalogNameMap = null;
 
     /**
      * @param  array<int, array<string, mixed>>  $cartLines
@@ -1184,7 +1193,7 @@ class XetuxOrderService
      */
     protected function modifierAdditional(string $name, array $context): ?array
     {
-        $key = $this->normalizeLabel($name);
+        $key = $this->normalizeLabel($this->mappedCatalogName($name));
         if ($key === '') {
             return null;
         }
@@ -1215,6 +1224,7 @@ class XetuxOrderService
      */
     protected function matchSauceProduct(array $sauces, string $name): ?array
     {
+        $name = $this->mappedCatalogName($name);
         if ($this->normalizeLabel($name) === 'FUJI') {
             foreach ($sauces as $sauce) {
                 if ((int) ($sauce['id'] ?? 0) === 125) {
@@ -1234,7 +1244,7 @@ class XetuxOrderService
      */
     protected function matchNamedProduct(array $products, string $name): ?array
     {
-        $needle = $this->normalizeLabel($name);
+        $needle = $this->normalizeLabel($this->mappedCatalogName($name));
         if ($needle === '') {
             return null;
         }
@@ -1489,6 +1499,52 @@ class XetuxOrderService
             'removablesByProductId' => $byProduct,
             'removables' => array_values($byId),
         ];
+    }
+
+    /**
+     * Traduce la clave que manda la web al nombre configurado en Xetux.
+     * Si no hay tabla o no hay fila, se usa el mismo texto.
+     */
+    protected function mappedCatalogName(string $name): string
+    {
+        $key = $this->normalizeLabel($name);
+        if ($key === '') {
+            return $name;
+        }
+
+        $mapped = $this->catalogNameMap()[$key] ?? null;
+
+        return is_string($mapped) && trim($mapped) !== '' ? trim($mapped) : $name;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function catalogNameMap(): array
+    {
+        if ($this->catalogNameMap !== null) {
+            return $this->catalogNameMap;
+        }
+
+        $this->catalogNameMap = [];
+
+        try {
+            if (! Schema::hasTable('xetux_product_mappings')) {
+                return $this->catalogNameMap;
+            }
+
+            foreach (XetuxProductMapping::query()->get(['logical_key', 'xetux_product_name']) as $row) {
+                $key = $this->normalizeLabel((string) $row->logical_key);
+                $value = trim((string) $row->xetux_product_name);
+                if ($key !== '' && $value !== '') {
+                    $this->catalogNameMap[$key] = $value;
+                }
+            }
+        } catch (\Throwable) {
+            $this->catalogNameMap = [];
+        }
+
+        return $this->catalogNameMap;
     }
 
     protected function normalizeLabel(string $value): string
