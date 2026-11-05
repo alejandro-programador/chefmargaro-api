@@ -75,7 +75,7 @@ class CheckoutOrderController extends Controller
                 return $order->fresh();
             });
 
-            $order->load(['customer', 'orderItems.combo', 'orderItems.extra', 'orderItems.product']);
+            $order->load(['customer', 'orderItems.combo', 'orderItems.extra', 'orderItems.product', 'payments']);
 
             return response()->json([
                 'message' => 'Orden creada. Queda pendiente hasta que se apruebe el pago.',
@@ -262,7 +262,10 @@ class CheckoutOrderController extends Controller
         }
 
         $proofUrl = null;
-        if ($request->hasFile('proof_image')) {
+        $remoteUrl = isset($data['proof_image_url']) ? trim((string) $data['proof_image_url']) : '';
+        if ($remoteUrl !== '') {
+            $proofUrl = $remoteUrl;
+        } elseif ($request->hasFile('proof_image')) {
             $imagePath = $request->file('proof_image')->store('payments', 'public');
             $proofUrl = PublicStorageUrl::absoluteUrl($imagePath);
         }

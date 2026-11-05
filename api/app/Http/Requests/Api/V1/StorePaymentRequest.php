@@ -27,7 +27,7 @@ class StorePaymentRequest extends FormRequest
             'payment_method' => ['required', 'string', 'max:50'],
             'payment_status' => ['sometimes', 'string', Rule::in(['pending', 'completed', 'failed', 'refunded'])],
             'payment_date' => ['nullable', 'date'],
-            'proof_image_url' => ['nullable', 'string', 'max:255', 'url'],
+            'proof_image_url' => ['nullable', 'string', 'max:2048', 'url'],
             'proof_image' => ['nullable', 'image', 'max:5120'], // Max 5MB
             'reference_number' => ['nullable', 'string', 'max:50'],
         ];

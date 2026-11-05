@@ -84,6 +84,7 @@ class StoreCheckoutOrderRequest extends FormRequest
             'payment_method' => ['nullable', 'string', Rule::in(['cash', 'bank_transfer', 'mobile_payment'])],
             'reference_number' => ['nullable', 'string', 'max:12'],
             'proof_image' => ['nullable', 'image', 'max:5120'],
+            'proof_image_url' => ['nullable', 'string', 'max:2048', 'url'],
         ];
     }
 }
