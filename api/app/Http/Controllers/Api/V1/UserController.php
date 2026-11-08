@@ -123,7 +123,8 @@ class UserController extends Controller
 
     /**
      * El rol admin y el superadmin solo los asigna un superadmin.
-     * Admin y verificador quedan atados a una sucursal. Superadmin no.
+     * Admin y verificador quedan atados a una sucursal.
+     * Superadmin sin sucursal ve todas; con sucursal queda limitado a esa sede.
      *
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
@@ -146,7 +147,9 @@ class UserController extends Controller
         }
 
         if ($roleName === 'superadmin') {
-            $data['branch_id'] = null;
+            if (empty($data['branch_id'])) {
+                $data['branch_id'] = null;
+            }
         } elseif (in_array($roleName, ['admin', 'verificador', 'verifier'], true) && empty($data['branch_id'])) {
             throw ValidationException::withMessages([
                 'branch_id' => ['Este rol debe tener una sucursal asignada.'],

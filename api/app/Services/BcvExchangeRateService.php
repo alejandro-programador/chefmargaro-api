@@ -18,7 +18,7 @@ class BcvExchangeRateService
         $ttl = (int) config('bcv.cache_ttl', 3600);
 
         if ($ttl > 0) {
-            return Cache::remember('bcv.exchange_rates', $ttl, fn () => $this->scrape());
+            return Cache::remember('bcv.exchange_rates.v2', $ttl, fn () => $this->scrape());
         }
 
         return $this->scrape();
@@ -102,8 +102,14 @@ class BcvExchangeRateService
             return null;
         }
 
-        // Formato BCV: coma como separador decimal (ej. 235,67230000)
-        $normalized = str_replace(',', '.', trim($rate));
+        $normalized = trim($rate);
+
+        // BCV: punto de miles y coma decimal (896,12250000 o 1.004,95657762).
+        if (str_contains($normalized, ',')) {
+            $normalized = str_replace('.', '', $normalized);
+            $normalized = str_replace(',', '.', $normalized);
+        }
+
         $normalized = preg_replace('/[^\d.]/', '', $normalized) ?? '';
 
         if ($normalized === '' || ! is_numeric($normalized)) {

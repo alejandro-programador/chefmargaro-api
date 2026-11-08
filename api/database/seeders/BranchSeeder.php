@@ -14,19 +14,29 @@ class BranchSeeder extends Seeder
     {
         $branches = [
             [
-                'name' => 'Sucursal Principal',
-                'address' => 'Av. Principal 123, Caracas',
-                'phone' => '0212-1234567',
+                'name' => 'Valencia',
+                'address' => 'C.C Brisas del Valle, Nivel Terrazas, Remanso, San Diego, Valencia.',
+                'phone' => '04126274276',
             ],
             [
-                'name' => 'Sucursal Este',
-                'address' => 'Av. Este 456, Caracas',
-                'phone' => '0212-7654321',
+                'name' => 'Maracay',
+                'address' => 'C.C Las Americas, Nivel Feria, Av. Las Delicias, Maracay.',
+                'phone' => '04126274276',
             ],
             [
-                'name' => 'Sucursal Oeste',
-                'address' => 'Av. Oeste 789, Caracas',
-                'phone' => '0212-9876543',
+                'name' => 'Caracas - Catia',
+                'address' => '2da Avenida, Cruce con Calle Ecuador, Catia, Caracas.',
+                'phone' => '04126274276',
+            ],
+            [
+                'name' => 'Caracas - La Florida',
+                'address' => 'Av. Los Jardines, Diagonal a Residencias Florida Suites, La Florida, Caracas.',
+                'phone' => '04126274276',
+            ],
+            [
+                'name' => 'Barquisimeto',
+                'address' => 'C.C Sambil, Nivel Terrazas, Barquisimeto.',
+                'phone' => '04126274276',
             ],
         ];
 
