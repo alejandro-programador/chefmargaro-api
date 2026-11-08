@@ -1193,11 +1193,20 @@ class XetuxOrderService
      */
     protected function modifierAdditional(string $name, array $context): ?array
     {
-        $key = $this->normalizeLabel($this->mappedCatalogName($name));
+        // La proteína elegida (VEGETARIANO, SOLO ATUN, etc.) es un adicional de Xetux.
+        // El mapeo de productos apunta esas claves al roll «10 ROLLS ESPECIALES»,
+        // así que primero se busca el nombre tal cual lo eligió el cliente.
+        $key = $this->normalizeLabel($name);
         if ($key === '') {
             return null;
         }
         $additional = $context['additionalsByName'][$key] ?? null;
+        if (! is_array($additional)) {
+            $mappedKey = $this->normalizeLabel($this->mappedCatalogName($name));
+            if ($mappedKey !== '' && $mappedKey !== $key) {
+                $additional = $context['additionalsByName'][$mappedKey] ?? null;
+            }
+        }
         if (! is_array($additional)) {
             return null;
         }

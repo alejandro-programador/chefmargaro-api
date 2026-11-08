@@ -199,6 +199,60 @@ class XetuxIncludedSelectionsTest extends TestCase
         $this->assertStringContainsString('SOLO ATUN', $line['notes']);
     }
 
+    public function test_special_roll_protein_is_sent_even_when_the_mapping_points_at_the_roll_product(): void
+    {
+        $service = new XetuxOrderService(new XetuxCatalogueService);
+        (new \ReflectionProperty(XetuxOrderService::class, 'catalogNameMap'))->setValue($service, [
+            'VEGETARIANO' => '10 ROLLS ESPECIALES',
+            'SOLO ATUN' => '10 ROLLS ESPECIALES',
+        ]);
+        $roll = ['id' => 42, 'name' => '10 ROLLS ESPECIALES', 'sku' => 'XPRO2509000004', 'combo' => false];
+
+        $line = $service->mapComboBodyLine([
+            'xetux_product_id' => 46,
+            'name' => 'Pequeñin 10 Rolls',
+            'quantity' => 1,
+            'unit_price' => 7,
+            'combinaciones' => [[
+                'textura' => 'FRIOS',
+                'roll' => '10 ROLLS ESPECIALES',
+                'roll_product_id' => 42,
+                'proteina' => 'VEGETARIANO',
+                'complemento' => 'SOLO PLATANO',
+            ]],
+        ], [], [
+            'productsById' => [
+                46 => ['id' => 46, 'name' => 'COMBO PEQUENIN 10 ROLSS', 'sku' => 'XPROM2509000004', 'combo' => true],
+                42 => $roll,
+            ],
+            'additionalsByName' => [
+                'FRIOS' => ['id' => '1', 'name' => 'FRIOS', 'sku' => 'XMOD2509000001'],
+                'VEGETARIANO' => ['id' => '12', 'name' => 'VEGETARIANO', 'sku' => 'XMOD2509000012'],
+                'SOLO PLATANO' => ['id' => '9', 'name' => 'SOLO PLATANO', 'sku' => 'XMOD2509000009'],
+            ],
+            'categoryByAdditionalId' => [
+                '1' => ['id' => 1, 'name' => 'TEXTURA'],
+                '12' => ['id' => 2, 'name' => 'PROTEINA ROLLS ESPECIALES'],
+                '9' => ['id' => 3, 'name' => 'COMPLEMENTOS'],
+            ],
+            'promotions' => [
+                46 => [
+                    'rolls' => [$roll],
+                    'sauces' => [],
+                    'drinks' => [],
+                    'toppings' => [],
+                ],
+            ],
+        ]);
+
+        $this->assertSame(
+            ['FRIOS', 'VEGETARIANO', 'SOLO PLATANO'],
+            collect($line['products'][0]['additionals'])->pluck('name')->all()
+        );
+        $this->assertSame(12, $line['products'][0]['additionals'][1]['id']);
+        $this->assertSame('PROTEINA ROLLS ESPECIALES', $line['products'][0]['additionals'][1]['categoryName']);
+    }
+
     public function test_combo_topping_choice_is_sent_as_catalog_products(): void
     {
         $service = new XetuxOrderService(new XetuxCatalogueService);
