@@ -152,7 +152,8 @@ class XetuxExtraCatalogueTest extends TestCase
             )
         );
         $this->assertSame(['SOLO ATUN'], collect($response->json('data.proteinas'))->pluck('name')->all());
-        $this->assertSame(['CON TODO'], collect($response->json('data.complementos'))->pluck('name')->all());
+        $this->assertSame(['CON TODO', 'COMBINADO'], collect($response->json('data.complementos'))->pluck('name')->all());
+        $this->assertSame(14, $response->json('data.complementos.1.id'));
         $this->assertSame([
             '10 ROLL CAMARON - CANGREJO',
             '10 ROLL POLLO CRISPY Y DINAMITA',
