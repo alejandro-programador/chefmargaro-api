@@ -457,7 +457,11 @@ class XetuxOrderService
                 array_splice($modifierFields, 1, 0, ['proteina']);
             }
             foreach ($modifierFields as $field) {
-                $additional = $this->modifierAdditional((string) ($row[$field] ?? ''), $context);
+                $value = (string) ($row[$field] ?? '');
+                if ($field === 'complemento') {
+                    $value = $this->complementoEnviadoAXetux($value);
+                }
+                $additional = $this->modifierAdditional($value, $context);
                 if ($additional) {
                     $additionals[] = $additional;
                 }
@@ -611,7 +615,11 @@ class XetuxOrderService
         }
         $additionals = [];
         foreach (['textura', 'complemento'] as $field) {
-            $additional = $this->modifierAdditional((string) ($row[$field] ?? ''), $context);
+            $value = (string) ($row[$field] ?? '');
+            if ($field === 'complemento') {
+                $value = $this->complementoEnviadoAXetux($value);
+            }
+            $additional = $this->modifierAdditional($value, $context);
             if ($additional) {
                 $additionals[] = $additional;
             }
@@ -1191,6 +1199,19 @@ class XetuxOrderService
      * @param  array<string, mixed>  $context
      * @return array<string, mixed>|null
      */
+    /**
+     * El complemento que antes se llamaba Combinado es el adicional
+     * AGUACATE Y PLATANO (id 2031), no la textura COMBINADO (id 14).
+     */
+    protected function complementoEnviadoAXetux(string $name): string
+    {
+        if ($this->normalizeLabel($name) === 'COMBINADO') {
+            return 'AGUACATE Y PLATANO';
+        }
+
+        return $name;
+    }
+
     protected function modifierAdditional(string $name, array $context): ?array
     {
         // La proteína elegida (VEGETARIANO, SOLO ATUN, etc.) es un adicional de Xetux.

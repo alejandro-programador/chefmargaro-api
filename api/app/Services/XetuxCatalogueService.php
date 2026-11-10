@@ -371,15 +371,8 @@ class XetuxCatalogueService
             is_array($data['products'] ?? null) ? $data['products'] : []
         );
 
-        // COMBINADO no es una textura elegible. En rolls especiales vegetarianos
-        // el cliente lo usa como complemento, así que se conserva el ítem del catálogo.
-        $combinado = array_values(array_filter(
-            $options['texturas'],
-            fn ($item) => str_contains(
-                $this->normalizeCatalogLabel((string) ($item['name'] ?? '')),
-                'COMBINADO'
-            )
-        ));
+        // COMBINADO es una textura del catálogo, no un complemento.
+        // El complemento vegetariano es AGUACATE Y PLATANO, que ya viene en COMPLEMENTOS.
         $options['texturas'] = array_values(array_filter(
             $options['texturas'],
             fn ($item) => ! str_contains(
@@ -387,22 +380,6 @@ class XetuxCatalogueService
                 'COMBINADO'
             )
         ));
-        foreach ($combinado as $item) {
-            $name = $this->normalizeCatalogLabel((string) ($item['name'] ?? ''));
-            $already = false;
-            foreach ($options['complementos'] as $existing) {
-                if ($this->normalizeCatalogLabel((string) ($existing['name'] ?? '')) === $name) {
-                    $already = true;
-                    break;
-                }
-            }
-            if (! $already && $name !== '') {
-                $options['complementos'][] = [
-                    'id' => (int) ($item['id'] ?? 0),
-                    'name' => (string) ($item['name'] ?? ''),
-                ];
-            }
-        }
 
         return $options;
     }
