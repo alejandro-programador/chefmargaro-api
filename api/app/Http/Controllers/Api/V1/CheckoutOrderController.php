@@ -44,6 +44,7 @@ class CheckoutOrderController extends Controller
 
         try {
             $this->ensureOrderContactColumns();
+            $this->ensureOrderShippingColumn();
             $order = DB::transaction(function () use ($data, $request, $xetuxOrders) {
                 $customer = $this->resolveCustomer($data);
                 $cartLines = $xetuxOrders->resolveCartLines($data['cart_lines']);
@@ -64,6 +65,7 @@ class CheckoutOrderController extends Controller
                     'notes' => $data['notes'] ?? null,
                     'customer_phone' => trim((string) ($data['customer']['phone'] ?? '')) ?: null,
                     'customer_cedula' => preg_replace('/\D+/', '', (string) ($data['customer']['cedula'] ?? '')) ?: null,
+                    'shipping_cost' => round((float) ($data['shipping_cost'] ?? 0), 2),
                 ]);
 
                 foreach ($cartLines as $line) {
@@ -126,6 +128,17 @@ class CheckoutOrderController extends Controller
         });
     }
 
+    protected function ensureOrderShippingColumn(): void
+    {
+        if (Schema::hasColumn('orders', 'shipping_cost')) {
+            return;
+        }
+
+        Schema::table('orders', function (Blueprint $table) {
+            $table->decimal('shipping_cost', 8, 2)->nullable()->default(0);
+        });
+    }
+
     /**
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
@@ -137,6 +150,7 @@ class CheckoutOrderController extends Controller
             'cedula' => $data['customer']['cedula'] ?? '',
             'notes' => $data['notes'] ?? '',
             'delivery_type' => $data['delivery_type'] ?? 'pickup',
+            'shipping_cost' => round((float) ($data['shipping_cost'] ?? 0), 2),
             'delivery_address' => $data['delivery_address'] ?? '',
             'reference_point' => $data['reference_point'] ?? '',
         ];

@@ -1,0 +1,171 @@
+.tracking-page .commerce-head p {
+  color: var(--accent-text);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.tracking-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(235px, 320px);
+  align-items: start;
+  gap: clamp(13px, 2vw, 25px);
+}
+
+.tracking-progress {
+  border-top: 3px solid var(--red);
+}
+
+.tracking-current {
+  padding: 11px 14px;
+  border-left: 3px solid var(--accent-text);
+  background: var(--surface);
+}
+
+.tracking-current strong {
+  color: var(--accent-text);
+}
+
+.tracking-current p {
+  margin: 3px 0 0;
+  color: var(--muted);
+}
+
+.tracking-timeline {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 23px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tracking-milestone {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.tracking-milestone:not(:last-child)::after {
+  position: absolute;
+  z-index: -1;
+  inset: 16px auto auto 50%;
+  width: 100%;
+  height: 2px;
+  background: var(--line);
+  content: "";
+}
+
+.tracking-milestone--complete:not(:last-child)::after {
+  background: var(--red);
+}
+
+.tracking-marker {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: .79rem;
+  font-weight: 800;
+}
+
+.tracking-milestone--complete .tracking-marker {
+  border-color: var(--red);
+  background: var(--red);
+  color: var(--ink);
+}
+
+.tracking-milestone--current .tracking-marker {
+  border-color: var(--red);
+  background: var(--red);
+  color: var(--ink);
+}
+
+.tracking-step-name {
+  padding-inline: 4px;
+  color: var(--muted);
+  font-size: .78rem;
+  font-weight: 800;
+}
+
+.tracking-milestone--current .tracking-step-name {
+  color: var(--accent-text);
+}
+
+.tracking-demo-notice {
+  color: var(--muted);
+  font-size: .84rem;
+}
+
+.tracking-buttons,
+.tracking-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.tracking-buttons .button {
+  text-align: left;
+}
+
+.tracking-summary dl {
+  display: grid;
+  gap: 11px;
+  margin: 0;
+}
+
+.tracking-summary dt {
+  color: var(--muted);
+  font-size: .78rem;
+  font-weight: 800;
+}
+
+.tracking-summary dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.tracking-total {
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+
+.tracking-total dd {
+  color: var(--accent-text);
+  font-size: 1.26rem;
+  font-weight: 800;
+}
+
+@media (max-width: 760px) {
+  .tracking-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .tracking-timeline {
+    grid-template-columns: minmax(0, 1fr);
+    margin-block: 18px;
+  }
+
+  .tracking-milestone {
+    grid-template-columns: 34px minmax(0, 1fr);
+    align-items: center;
+    justify-items: start;
+    gap: 9px;
+    padding-block: 4px;
+    text-align: left;
+  }
+
+  .tracking-milestone:not(:last-child)::after {
+    inset: 18px auto auto 16px;
+    width: 2px;
+    height: calc(100% + 2px);
+  }
+}

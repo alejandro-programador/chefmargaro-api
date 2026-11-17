@@ -931,4 +931,37 @@ class XetuxIncludedSelectionsTest extends TestCase
             'removablesByProductId' => $removablesByProductId,
         ];
     }
+
+    public function test_round_delivery_fee_uses_the_matching_catalog_product(): void
+    {
+        $service = new XetuxOrderService(new XetuxCatalogueService);
+        $products = [
+            ['id' => '63', 'name' => 'DELIVERY 1', 'description' => 'DELIVERY 1', 'sku' => 'XPRO2509000027', 'priceNet' => '0.0'],
+            ['id' => '32', 'name' => 'DELIVERY 1', 'description' => 'DELIVERY 1', 'sku' => 'XPROD200042', 'priceNet' => '0.86206897'],
+            ['id' => '34', 'name' => 'DELIVERY 3', 'description' => 'DELIVERY 3', 'sku' => 'XPROD200044', 'priceNet' => '2.5862069'],
+            ['id' => '136', 'name' => 'DELIVERY 8', 'description' => 'DELIVERY 1', 'sku' => 'XPRO2611000153', 'priceNet' => '6.89655172'],
+            ['id' => '143', 'name' => 'DELIVERY 15', 'description' => 'DELIVERY 1', 'sku' => 'XPRO2611000171', 'priceNet' => '12.93103448'],
+        ];
+
+        $three = $service->deliveryBodyLine(3, $products);
+        $this->assertSame(34, $three['id']);
+        $this->assertSame('DELIVERY 3', $three['product']['name']);
+        $this->assertSame('XPROD200044', $three['product']['code']);
+
+        $one = $service->deliveryBodyLine(1, $products);
+        $this->assertSame(32, $one['id']);
+        $this->assertSame('XPROD200042', $one['product']['code']);
+
+        $eight = $service->deliveryBodyLine(8, $products);
+        $this->assertSame(136, $eight['id']);
+        $this->assertSame('DELIVERY 8', $eight['product']['name']);
+
+        $fifteen = $service->deliveryBodyLine(15.0, $products);
+        $this->assertSame(143, $fifteen['id']);
+        $this->assertSame('DELIVERY 15', $fifteen['product']['name']);
+
+        $this->assertNull($service->deliveryBodyLine(0, $products));
+        $this->assertNull($service->deliveryBodyLine(16, $products));
+        $this->assertNull($service->deliveryDollarAmount(3.4));
+    }
 }

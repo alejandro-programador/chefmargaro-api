@@ -41,6 +41,7 @@ class StoreCheckoutOrderRequest extends FormRequest
             'reference_point' => ['nullable', 'string', 'max:500'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'total_amount' => ['required', 'numeric', 'min:0'],
+            'shipping_cost' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'cart_lines' => ['required', 'array', 'min:1'],
             'cart_lines.*.type' => ['required', 'string', 'in:combo,extra,product'],
             'cart_lines.*.name' => ['required', 'string', 'max:200'],

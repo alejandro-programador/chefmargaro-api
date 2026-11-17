@@ -1,0 +1,56 @@
+@font-face {
+  font-family: "Arkhip";
+  src: local("Arkhip");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "LEMON MILK";
+  src: local("LEMONMILK-Regular");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "LEMON MILK";
+  src: local("LEMONMILK-Bold");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nature Beauty";
+  src: local("NatureBeautyPersonalUse"), local("NatureBeauty");
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  /* Valores del BrandBoard, página 5. */
+  --brand-black: #000000;
+  --brand-white: #FFFFFF;
+  --red: #E30613;
+  --deep: #AC0000;
+
+  --page: var(--brand-black);
+  --surface: color-mix(in srgb, var(--brand-black), var(--brand-white) 7%);
+  --surface-raised: color-mix(in srgb, var(--brand-black), var(--brand-white) 11%);
+  --surface-hover: color-mix(in srgb, var(--brand-black), var(--brand-white) 16%);
+  --line: color-mix(in srgb, var(--brand-black), var(--brand-white) 21%);
+  --line-strong: color-mix(in srgb, var(--brand-black), var(--brand-white) 38%);
+  --ink: var(--brand-white);
+  --muted: color-mix(in srgb, var(--brand-white), var(--brand-black) 25%);
+  --accent-text: color-mix(in srgb, var(--red), var(--brand-white) 38%);
+  --red-gradient: linear-gradient(112deg, var(--deep), var(--red));
+  --red-shade: color-mix(in srgb, var(--brand-black), var(--red) 20%);
+  --shadow: #0009;
+
+  --font-ui: Poppins, Arial, sans-serif;
+  --font-heading: "LEMON MILK", Poppins, Arial, sans-serif;
+  --font-brand: "Arkhip", Poppins, Arial, sans-serif;
+  --font-script: "Nature Beauty", Georgia, serif;
+  --radius: 12px;
+  --wide: 1224px;
+  --gap: clamp(17px, 4vw, 52px);
+  --section-gap: clamp(32px, 4vw, 58px);
+  --section-title: clamp(21px, 3vw, 38px);
+}

@@ -1,0 +1,82 @@
+.combo-config {
+  min-width: 0;
+  margin: 4px 0;
+  padding: clamp(13px, 2.4vw, 23px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius, 18px);
+  background: var(--surface);
+  color: var(--ink);
+}
+.combo-config .config-header { margin-bottom: 12px; }
+.combo-config .config-header .eyebrow { margin: 0 0 3px; }
+.combo-config h2 { margin: 0; font-size: clamp(20px, 3vw, 25px); line-height: 1.2; }
+.config-progress { margin: 10px 0 5px; color: var(--muted); font-size: 12px; font-weight: 800; }
+.config-progress-track { height: 4px; overflow: hidden; border-radius: 10px; margin-bottom: 15px; background: var(--line); }
+.config-progress-track span { display: block; height: 100%; border-radius: inherit; background: var(--red); }
+.config-group { min-width: 0; margin: 0; padding: 0; border: 0; }
+.config-group > .config-step-title { margin: 0 0 9px; padding: 0; font-size: 14px; font-weight: 800; line-height: 1.3; }
+.config-step-title:focus { outline-offset: 4px; }
+.config-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.config-option {
+  display: flex;
+  min-width: 0;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--page);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+  cursor: pointer;
+}
+.config-option:has(input:checked) {
+  border-color: var(--accent-text);
+  background: color-mix(in srgb, var(--red) 9%, var(--surface));
+}
+.config-option:focus-within { border-color: var(--accent-text); }
+.config-option input { width: 16px; height: 16px; flex: 0 0 16px; margin: 0; accent-color: var(--accent-text); }
+.config-option span { overflow-wrap: anywhere; }
+.config-quota { margin: 0 0 7px; color: var(--muted); font-size: 11px; font-weight: 700; }
+.config-quota[data-complete="true"] { color: var(--ink); }
+.config-count-grid { display: grid; gap: 5px; }
+.config-count-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 0;
+}
+.config-count-row > label { font-size: 11px; font-weight: 800; overflow-wrap: anywhere; }
+.config-counter { display: grid; grid-template-columns: 40px 40px 40px; align-items: center; border: 1px solid var(--line); border-radius: 9px; background: var(--page); }
+.config-counter button, .config-counter input { border: 0; background: transparent; color: inherit; font: inherit; }
+.config-counter button { justify-self: stretch; height: 40px; padding: 0; color: var(--accent-text); font-size: 17px; font-weight: 800; cursor: pointer; }
+.config-counter button[aria-disabled="true"] { opacity: .38; cursor: default; }
+.config-counter button:not([aria-disabled="true"]):hover { border-radius: 7px; background: color-mix(in srgb, var(--red) 9%, transparent); }
+.config-counter input { width: 100%; min-height: 40px; padding: 0 2px; text-align: center; font-size: 15px; font-weight: 800; appearance: textfield; }
+.config-counter input::-webkit-inner-spin-button, .config-counter input::-webkit-outer-spin-button { margin: 0; appearance: none; }
+.config-error { margin: 7px 0 0; color: var(--accent-text); font-size: 12px; font-weight: 700; }
+.config-help { margin: 3px 0 8px; color: var(--muted); font-size: 12px; }
+.config-matrix { display: grid; gap: 10px; }
+.config-subgroup { min-width: 0; margin: 0; padding: 0; border: 0; }
+.config-subgroup legend { margin: 0 0 4px; padding: 0; color: var(--muted); font-size: 11px; font-weight: 700; }
+.config-locked-fields { display: grid; gap: 8px; padding: 0 0 9px; }
+.config-locked-fields label { min-width: 0; font-size: 11px; font-weight: 700; }
+.config-locked-fields select { display: block; width: 100%; min-height: 38px; margin-top: 2px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); color: var(--muted); font: inherit; }
+.config-handoff { margin: 0; padding: 9px 11px; border-inline-start: 2px solid var(--red); color: var(--muted); font-size: 12px; }
+.config-handoff p { margin: 2px 0 5px; }
+.config-handoff a { display: inline-block; color: var(--accent-text); font-weight: 800; text-decoration: underline; }
+.config-navigation { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.config-navigation:empty { display: none; }
+.config-navigation .button { min-height: 42px; }
+.config-ready { margin: 0; color: var(--muted); font-size: 12px; font-weight: 700; }
+.config-error[hidden], .config-ready[hidden] { display: none !important; }
+
+@media (pointer: coarse) {
+  .config-counter { grid-template-columns: 44px 40px 44px; }
+  .config-counter button, .config-counter input { min-height: 44px; }
+  .config-counter input { font-size: 16px; }
+}

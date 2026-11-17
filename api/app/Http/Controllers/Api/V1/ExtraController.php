@@ -8,6 +8,7 @@ use App\Models\Extra;
 use App\Services\XetuxCatalogueService;
 use App\Support\BranchScope;
 use App\Support\PublicStorageUrl;
+use App\Support\StoredPublicImage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -122,7 +123,7 @@ class ExtraController extends Controller
             : $this->resolveXetuxFields($xetux, (int) $data['xetux_product_id']));
 
         if ($request->hasFile('image')) {
-            $imagePath = $request->file('image')->store('extras', 'public');
+            $imagePath = StoredPublicImage::store($request->file('image'), 'extras');
             $data['image_url'] = PublicStorageUrl::absoluteUrl($imagePath);
         }
 
@@ -193,7 +194,7 @@ class ExtraController extends Controller
             if ($existingPath) {
                 Storage::disk('public')->delete($existingPath);
             }
-            $imagePath = $request->file('image')->store('extras', 'public');
+            $imagePath = StoredPublicImage::store($request->file('image'), 'extras');
             $data['image_url'] = PublicStorageUrl::absoluteUrl($imagePath);
         }
 

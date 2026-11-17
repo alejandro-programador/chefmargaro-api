@@ -1,0 +1,103 @@
+.home-sections{
+  display:grid;gap:var(--section-gap);padding-block:var(--section-gap)
+}
+.home-sections .section-heading,.instagram-copy{margin-bottom:clamp(12px,1.5vw,20px)}
+.home-sections .section-heading h2,.instagram-copy h2{
+  font-family:var(--font-heading);font-size:var(--section-title);font-weight:700;
+  letter-spacing:-.025em;text-wrap:balance
+}
+.home-sections .section-heading h2,.instagram-copy h2{
+  border-inline-start:3px solid var(--red);padding-inline-start:.45em
+}
+.home-sections .text-link{font-size:clamp(11px,1.2vw,14px)}
+
+.home-plans{display:grid;grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);align-items:stretch;gap:12px}
+.plan-intro,.chef-spotlight-link,.home-instagram{
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)
+}
+.plan-intro{
+  display:flex;flex-direction:column;justify-content:center;padding:clamp(17px,3vw,39px);
+  border-inline-start:3px solid var(--red)
+}
+.plan-intro::before,.home-instagram::before,.location-band::before{opacity:.075}
+.plan-slogan{margin-bottom:12px;color:var(--ink);font-size:clamp(11px,1.15vw,15px);font-weight:700;line-height:1.25}
+.plan-slogan strong{color:var(--accent-text)}
+.plan-intro h2{
+  max-width:15ch;margin-bottom:19px;font:700 clamp(23px,3vw,43px)/1.12 var(--font-heading);
+  letter-spacing:-.025em;text-wrap:balance
+}
+.plan-buttons{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.plan-buttons button{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:7px 10px;
+  border-radius:8px;border:1px solid var(--line-strong);background:var(--page);color:var(--ink);
+  font-weight:700;font-size:12px;white-space:nowrap
+}
+.plan-buttons button svg{width:13px;height:13px}
+.plan-buttons button[aria-pressed=true]{background:var(--red);border-color:var(--red)}
+.plan-buttons button:hover{border-color:var(--ink)}
+.plan-picks{min-width:0}
+#home-plan-results{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;height:100%}
+#home-plan-results .product-picture{aspect-ratio:1.43}
+#home-plan-results .product-card h3{margin-top:0}
+
+.chef-spotlight-link{
+  display:flex;align-items:center;min-height:198px;
+  padding:clamp(17px,3vw,33px) clamp(16px,3.4vw,40px)
+}
+.chef-spotlight-link::before{opacity:.09}
+.chef-spotlight-link::after{
+  content:"";position:absolute;inset:-31% -3% -21% 1%;z-index:-1;pointer-events:none;
+  background:url("assets/product-brush.svg") center / 100% 100% no-repeat;
+  mask-image:linear-gradient(90deg,transparent 16%,var(--brand-black) 61%)
+}
+.chef-spotlight-link>div{position:relative;z-index:1;max-width:64%}
+.chef-spotlight-link .eyebrow{color:var(--accent-text);font-size:10px;margin-bottom:9px}
+.chef-spotlight-link h2{
+  color:var(--ink);font:700 clamp(21px,3.2vw,44px)/1.12 var(--font-heading);
+  letter-spacing:-.025em;text-wrap:balance
+}
+.chef-spotlight-action{display:inline-flex;align-items:center;gap:7px;margin-top:11px;color:var(--ink);font-weight:700}
+.chef-spotlight-link:hover{border-color:var(--line-strong)}
+.chef-spotlight-link:hover .chef-spotlight-action{text-decoration:underline;text-underline-offset:3px}
+.chef-spotlight-link img{
+  position:absolute;right:clamp(18px,7vw,110px);bottom:-105px;width:248px;max-width:none;
+  pointer-events:none;filter:drop-shadow(0 10px 13px var(--shadow))
+}
+
+.location-band{border-inline-start:3px solid var(--red)}
+.home-instagram{padding:clamp(15px,2.6vw,32px)}
+.instagram-copy{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+.instagram-copy .eyebrow{margin:0 0 7px}
+.instagram-reels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.reel-embed{
+  min-width:0;display:grid;grid-template-rows:auto 1fr;align-items:start;
+  background:var(--page);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden
+}
+@supports(grid-template-rows:subgrid){
+  .reel-embed{grid-row:span 2;grid-template-rows:subgrid;row-gap:0}
+}
+.reel-embed h3{padding:12px 12px 10px;font-size:clamp(13px,1.35vw,17px);letter-spacing:-.02em}
+.reel-frame{container-type:inline-size;overflow:hidden;border-top:1px solid var(--line);background:var(--surface-raised)}
+.reel-player{display:block;width:100%;height:650px;height:calc(125cqw + 218px);border:0;background:var(--surface-raised)}
+
+@media(max-width:750px){
+  .home-plans{grid-template-columns:minmax(0,1fr);gap:10px}
+  .plan-intro h2{max-width:none;margin-bottom:13px}
+  .chef-spotlight-link img{right:5%}
+  .instagram-reels{grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr))}
+}
+@media(max-width:520px){
+  .plan-buttons{gap:6px}
+  .plan-buttons button{padding-inline:9px;font-size:11px}
+  .plan-buttons button svg{display:none}
+  #home-plan-results{gap:8px}
+  .chef-spotlight-link{min-height:164px}
+  .chef-spotlight-link img{right:-20px;bottom:-60px;width:165px}
+  .chef-spotlight-link>div{max-width:69%}
+  .chef-spotlight-link .eyebrow{font-size:9px}
+  .chef-spotlight-action{font-size:11px;gap:4px}
+  .chef-spotlight-action svg{width:14px}
+  .instagram-copy{align-items:flex-start;flex-wrap:wrap}
+  .instagram-copy .text-link svg{width:13px}
+}
+

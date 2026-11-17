@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\BranchController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CheckoutOrderController;
+use App\Http\Controllers\Api\V1\ContactMessageController;
 use App\Http\Controllers\Api\V1\CustomerController;
 use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\ExtraController;
@@ -86,6 +87,10 @@ Route::prefix('v1')->group(function () {
     
     // Logs (index, show, store for CRUD action tracking)
     Route::apiResource('logs', LogController::class)->only(['index', 'show', 'store']);
+
+    Route::get('contact-messages', [ContactMessageController::class, 'index']);
+    Route::get('contact-messages/{contactMessage}', [ContactMessageController::class, 'show']);
+    Route::post('contact-messages', [ContactMessageController::class, 'store']);
     
     // Permissions
     Route::apiResource('permissions', PermissionController::class);

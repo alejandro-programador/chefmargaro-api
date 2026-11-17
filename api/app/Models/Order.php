@@ -38,6 +38,7 @@ class Order extends Model
         'notes',
         'customer_phone',
         'customer_cedula',
+        'shipping_cost',
         'xetux_order_id',
         'xetux_tracking_number',
     ];
@@ -52,6 +53,7 @@ class Order extends Model
         return [
             'order_date' => 'datetime',
             'total_amount' => 'decimal:2',
+            'shipping_cost' => 'decimal:2',
         ];
     }
 

@@ -1,0 +1,132 @@
+.info-page .branches-grid {
+  align-items: stretch;
+  gap: 17px;
+}
+
+.info-page .branch-card {
+  position: relative;
+  gap: 14px;
+}
+
+.info-page .branch-card--current {
+  border-color: var(--accent-text);
+}
+
+.branch-status {
+  align-self: flex-start;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  color: var(--accent-text);
+  background: var(--surface);
+  font-size: .73rem;
+  font-weight: 800;
+  letter-spacing: .02em;
+}
+
+.info-details {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.info-details dt {
+  color: var(--ink);
+  font-size: .76rem;
+  font-weight: 800;
+}
+
+.info-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+
+.info-details a {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.info-page .branch-card .button {
+  margin-top: 0;
+}
+
+.info-page .branch-card > .button {
+  align-self: flex-start;
+}
+
+.brand-story-copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.info-page .brand-purpose {
+  margin-top: 17px;
+}
+
+.brand-purpose .panel {
+  border-top: 3px solid var(--accent-text);
+}
+
+.contact-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 17px;
+}
+
+.contact-form,
+.contact-channels {
+  display: grid;
+  gap: 16px;
+}
+
+.contact-form h2 {
+  margin-bottom: 0;
+}
+
+.contact-preview {
+  padding: 9px 11px;
+  border-left: 3px solid var(--accent-text);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: .82rem;
+}
+
+.contact-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.contact-form .commerce-field :is(input, textarea) {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.info-page .contact-form .button {
+  justify-self: start;
+  margin-top: 0;
+}
+
+.contact-feedback {
+  color: var(--accent-text);
+}
+
+.contact-feedback:empty {
+  margin-top: -16px;
+}
+
+@media (max-width: 760px) {
+  .contact-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 430px) {
+  .contact-fields {
+    grid-template-columns: 1fr;
+  }
+}

@@ -38,6 +38,11 @@ class XetuxOrderService
         $tracking = $this->generateTrackingCode();
         $createdAt = now()->getTimestampMs();
         $body = $this->buildBodyLines($cartLines, $this->promotionContext());
+        $deliveryType = strtolower((string) ($checkoutMeta['delivery_type'] ?? $order->delivery_type ?? 'pickup'));
+        $isPickup = $deliveryType !== 'delivery';
+        if (! $isPickup) {
+            $body = $this->appendDeliveryCharge($body, (float) ($checkoutMeta['shipping_cost'] ?? 0));
+        }
         $subtotal = round(collect($body)->sum(function ($line) {
             return round((float) ($line['price'] ?? 0) * max(1, (int) ($line['quantity'] ?? 1)), 2);
         }), 2);
@@ -57,8 +62,6 @@ class XetuxOrderService
         }
         $notes = $this->appendRollPreferenceNotes($notes, $cartLines);
 
-        $deliveryType = strtolower((string) ($checkoutMeta['delivery_type'] ?? $order->delivery_type ?? 'pickup'));
-        $isPickup = $deliveryType !== 'delivery';
         $cedula = preg_replace('/\D+/', '', (string) ($checkoutMeta['cedula'] ?? $order->customer_cedula ?? '')) ?? '';
         $phone = trim((string) ($checkoutMeta['phone'] ?? ''));
         if ($phone === '') {
@@ -127,6 +130,126 @@ class XetuxOrderService
         $json = $response->json();
 
         return is_array($json) ? $json : ['raw' => $response->body()];
+    }
+
+    /**
+     * El mapa devuelve un entero de 1 a 15. Ese número es el producto DELIVERY N del catálogo.
+     *
+     * @param  array<int, array<string, mixed>>  $body
+     * @return array<int, array<string, mixed>>
+     */
+    protected function appendDeliveryCharge(array $body, float $shippingCost): array
+    {
+        $amount = $this->deliveryDollarAmount($shippingCost);
+        if ($amount === null) {
+            return $body;
+        }
+
+        $line = $this->deliveryBodyLine($shippingCost);
+        if ($line === null) {
+            throw new RuntimeException('No está el producto DELIVERY '.$amount.' en el catálogo de Xetux.');
+        }
+
+        $body[] = $line;
+
+        return $body;
+    }
+
+    public function deliveryDollarAmount(float $shippingCost): ?int
+    {
+        if ($shippingCost <= 0) {
+            return null;
+        }
+
+        $amount = (int) round($shippingCost);
+        if ($amount < 1 || $amount > 15 || abs($shippingCost - $amount) > 0.05) {
+            return null;
+        }
+
+        return $amount;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>|null  $products
+     * @return array<string, mixed>|null
+     */
+    public function deliveryBodyLine(float $shippingCost, ?array $products = null): ?array
+    {
+        $amount = $this->deliveryDollarAmount($shippingCost);
+        if ($amount === null) {
+            return null;
+        }
+
+        $product = $this->matchDeliveryCatalogProduct($amount, $products ?? $this->rawCatalogProducts());
+        if ($product === null) {
+            return null;
+        }
+
+        $id = (int) ($product['id'] ?? 0);
+        if ($id <= 0) {
+            return null;
+        }
+
+        return [
+            'id' => $id,
+            'product' => [
+                'id' => $id,
+                'name' => 'DELIVERY '.$amount,
+                'code' => (string) ($product['sku'] ?? ''),
+                'promo' => false,
+            ],
+            'notes' => '',
+            'quantity' => 1,
+            'price' => round((float) ($product['priceNet'] ?? 0), 8),
+        ];
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $products
+     * @return array<string, mixed>|null
+     */
+    protected function matchDeliveryCatalogProduct(int $amount, array $products): ?array
+    {
+        $wanted = 'DELIVERY '.$amount;
+        $rate = (float) config('xetux.catalog_price_tax_rate', 0.16);
+        $best = null;
+        $bestDistance = null;
+
+        foreach ($products as $product) {
+            if (! is_array($product)) {
+                continue;
+            }
+            if ($this->normalizeLabel((string) ($product['name'] ?? '')) !== $wanted) {
+                continue;
+            }
+            $net = (float) ($product['priceNet'] ?? 0);
+            if ($net <= 0) {
+                continue;
+            }
+            $distance = abs(round($net * (1 + $rate), 2) - $amount);
+            if ($best === null || $bestDistance === null || $distance < $bestDistance) {
+                $best = $product;
+                $bestDistance = $distance;
+            }
+        }
+
+        return $best;
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    protected function rawCatalogProducts(): array
+    {
+        try {
+            $catalogue = $this->catalogue->fetchCatalogue();
+        } catch (RuntimeException) {
+            return [];
+        }
+
+        $products = $catalogue['data']['products'] ?? $catalogue['products'] ?? null;
+
+        return is_array($products) ? $products : [];
     }
 
     /**
@@ -1695,6 +1818,7 @@ class XetuxOrderService
             [
                 'notes' => (string) ($order->notes ?? ''),
                 'delivery_type' => (string) ($order->delivery_type ?? 'pickup'),
+                'shipping_cost' => (float) ($order->shipping_cost ?? 0),
                 'phone' => (string) ($order->customer_phone ?? ''),
                 'cedula' => (string) ($order->customer_cedula ?? ''),
             ]
