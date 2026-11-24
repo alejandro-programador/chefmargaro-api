@@ -3,7 +3,7 @@
 return [
     'catalogue_url' => env(
         'XETUX_CATALOGUE_URL',
-        'http://chefmargaroprueba.xetux.net/posadmin-xs/api/WebCatalogue'
+        'https://chefmargarovksk.xetux.online/xgateway/selfservice/catalog'
     ),
     'api_key' => env('XETUX_API_KEY'),
     'combo_family_ids' => [1, 7, 8, 9],
@@ -41,11 +41,11 @@ return [
 
     'send_url' => env(
         'XETUX_SEND_URL',
-        'https://chefmargaroprueba.xetux.net.xetux.online/xspos/api/XPosXPedidos/Send'
+        'https://chefmargarovxp.xetux.online/'
     ),
 
-    'key_xpedidos' => env('XETUX_API_KEY', '096fc2e4-66df-4d71-9b5a-5d3290d75d6d'),
-    'key_xpos' => env('XETUX_KEY_XPOS', '0x06C902AA18266716BDF02E8541BCB9AC'),
+    'key_xpedidos' => env('XETUX_API_KEY', '0916592d-02a0-452a-8934-048808b023f5'),
+    'key_xpos' => env('XETUX_KEY_XPOS', '0x247CBC9CCD13B83B43C44F88696B3BC0'),
     'xpos_order_number' => env('XETUX_XPOS_ORDER_NUMBER', '1'),
 
     'system_type_id' => 1,
