@@ -16,56 +16,106 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
 
-      # Hostinger en puerto 21 usa FTPES (STARTTLS), no FTPS implícito.
-      # lftp debe abrir con ftp:// + ssl-force (no ftps://).
+      # Hostinger puerto 21 = FTPES (STARTTLS): ftp:// + ssl-force (NO ftps://).
+      # Origen: ./api/  →  Destino: /domains/chefmargaro.com/public_html/api/
+      # El contenido de api/ queda DIRECTO en public_html/api/ (sin api/api).
       - name: Sincronizar API por FTP
         env:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
-          LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq lftp
+          set -euo pipefail
 
-          lftp -c "
-            set ssl:verify-certificate no;
-            set ftp:ssl-allow yes;
-            set ftp:ssl-force true;
-            set ftp:ssl-protect-data true;
-            set ftp:passive-mode true;
-            set net:max-retries 5;
-            set net:timeout 60;
-            set net:connection-limit 1;
-            set mirror:parallel-directories false;
-            set mirror:set-permissions false;
-            open -u \"${FTP_USERNAME}\" -p 21 ftp://${FTP_SERVER};
-            mirror -R --verbose --no-perms \
-              --exclude-glob .git/ \
-              --exclude-glob .github/ \
-              --exclude-glob .env \
-              --exclude-glob '.env.*' \
-              --exclude-glob vendor/ \
-              --exclude-glob node_modules/ \
-              --exclude-glob tests/ \
-              --exclude-glob api-bcv/ \
-              --exclude-glob phpunit.xml \
-              --exclude-glob vite.config.js \
-              --exclude-glob package.json \
-              --exclude-glob package-lock.json \
-              --exclude-glob .vscode/ \
-              --exclude-glob .idea/ \
-              --exclude-glob 'storage/logs/*' \
-              --exclude-glob 'storage/framework/cache/data/*' \
-              --exclude-glob 'storage/framework/sessions/*' \
-              --exclude-glob 'storage/framework/views/*' \
-              --exclude-glob .phpunit.result.cache \
-              --exclude-glob BRANCH_SCOPE.md \
-              --exclude-glob notas.md \
-              --exclude-glob .ftp-deploy-sync-state.json \
-              --exclude-glob .ftp-deploy-sync-state-api-v2.json \
-              ./api/ /domains/chefmargaro.com/public_html/api/;
-            bye;
-          "
+          if [ -z "${FTP_SERVER:-}" ] || [ -z "${FTP_USERNAME:-}" ] || [ -z "${FTP_PASSWORD:-}" ]; then
+            echo "ERROR: Faltan secrets FTP_SERVER, FTP_USERNAME o FTP_PASSWORD en GitHub."
+            exit 1
+          fi
+
+          if [ ! -d "./api" ] || [ ! -f "./api/artisan" ] || [ ! -f "./api/public/index.php" ]; then
+            echo "ERROR: No se encontro la API Laravel en ./api (artisan / public/index.php)."
+            exit 1
+          fi
+
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lftp python3
+
+          python3 <<'PY'
+          import os
+          from pathlib import Path
+
+          server = os.environ["FTP_SERVER"].strip()
+          user = os.environ["FTP_USERNAME"]
+          password = os.environ["FTP_PASSWORD"]
+          remote = "/domains/chefmargaro.com/public_html/api/"
+
+          # netrc: login fiable en CI sin TTY (evita GetPass / anonymous)
+          netrc = Path.home() / ".netrc"
+          netrc.write_text(
+              f"machine {server}\nlogin {user}\npassword {password}\n",
+              encoding="utf-8",
+          )
+          netrc.chmod(0o600)
+
+          script = f"""
+          set ssl:verify-certificate no
+          set ftp:ssl-allow yes
+          set ftp:ssl-force true
+          set ftp:ssl-protect-data true
+          set ftp:passive-mode true
+          set cmd:fail-exit yes
+          set net:max-retries 5
+          set net:timeout 60
+          set net:persist-retries 5
+          set net:reconnect-interval-base 5
+          set net:connection-limit 1
+          set mirror:parallel-directories no
+          set mirror:set-permissions no
+          set xfer:clobber on
+
+          open -p 21 ftp://{server}
+
+          mkdir -p {remote}
+          cd {remote}
+          pwd
+          ls
+
+          # ./api/ -> directorio remoto actual (public_html/api/)
+          # Sin --delete: no borra en el hosting archivos que no esten en el repo
+          mirror -R --verbose --continue --no-perms \\
+            --exclude-glob .git/ \\
+            --exclude-glob .github/ \\
+            --exclude-glob .env \\
+            --exclude-glob .env.backup \\
+            --exclude-glob .env.production \\
+            --exclude-glob vendor/ \\
+            --exclude-glob node_modules/ \\
+            --exclude-glob tests/ \\
+            --exclude-glob api-bcv/ \\
+            --exclude-glob phpunit.xml \\
+            --exclude-glob vite.config.js \\
+            --exclude-glob package.json \\
+            --exclude-glob package-lock.json \\
+            --exclude-glob .vscode/ \\
+            --exclude-glob .idea/ \\
+            --exclude-glob *.log \\
+            --exclude-glob .phpunit.result.cache \\
+            --exclude-glob BRANCH_SCOPE.md \\
+            --exclude-glob notas.md \\
+            --exclude-glob .ftp-deploy-sync-state.json \\
+            --exclude-glob .ftp-deploy-sync-state-api-v2.json \\
+            ./api/ .
+
+          bye
+          """
+          Path("/tmp/deploy-api.lftp").write_text(script, encoding="utf-8")
+          print("Preparacion OK")
+          print(f"Destino: {remote}")
+          print(f"Servidor: {server}")
+          print(f"Usuario: {user[:3]}***")
+          PY
+
+          echo "Conectando y sincronizando contenido de ./api/ ..."
+          lftp -f /tmp/deploy-api.lftp
+          echo "Deploy FTP finalizado OK"
