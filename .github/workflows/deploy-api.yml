@@ -17,83 +17,55 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          # Necesario para que FTP-Deploy detecte solo archivos modificados
           fetch-depth: 0
 
-      # Hostinger/Pure-FTPd a menudo falla con 550 al crear rutas profundas
-      # (ej. app/Http/Controllers/Api/V1) desde FTP-Deploy. Precrearlas evita el error.
-      - name: Precrear carpetas en el servidor
+      # Hostinger en puerto 21 usa FTPES (STARTTLS), no FTPS implícito.
+      # lftp debe abrir con ftp:// + ssl-force (no ftps://).
+      - name: Sincronizar API por FTP
         env:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
-          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq lftp
-          {
-            echo 'set ssl:verify-certificate no;'
-            echo 'set ftp:ssl-force true;'
-            echo 'set ftp:ssl-protect-data true;'
-            echo 'set net:max-retries 3;'
-            echo 'set net:timeout 30;'
-            echo "open -u \"${FTP_USERNAME}\",\"${FTP_PASSWORD}\" -p 21 ftps://${FTP_SERVER};"
-            echo 'cd /domains/chefmargaro.com/public_html/api;'
-            find api -type d \
-              ! -path 'api/vendor' ! -path 'api/vendor/*' \
-              ! -path 'api/node_modules' ! -path 'api/node_modules/*' \
-              ! -path 'api/api-bcv' ! -path 'api/api-bcv/*' \
-              ! -path 'api/tests' ! -path 'api/tests/*' \
-              ! -path 'api/storage/logs/*' \
-              ! -path 'api/storage/framework/cache/data/*' \
-              ! -path 'api/storage/framework/sessions/*' \
-              ! -path 'api/storage/framework/views/*' \
-              | sed 's|^api/||' | sed '/^api$/d' | sort \
-              | while IFS= read -r dir; do
-                  [ -n "$dir" ] && echo "mkdir -p ${dir};"
-                done
-            echo 'bye;'
-          } | lftp
 
-      - name: Sincronizar archivos modificados por FTP
-        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          protocol: ftps
-          port: 21
-          security: loose
-          timeout: 60000
-          # Contenido de ./api/ → public_html/api/ (sin carpeta api anidada)
-          local-dir: ./api/
-          server-dir: /domains/chefmargaro.com/public_html/api/
-          # Estado nuevo tras el cambio de rutas (evita sync stale de deploys viejos)
-          state-name: .ftp-deploy-sync-state-api-v2.json
-          exclude: |
-            **/.git*
-            **/.git*/**
-            **/.github/**
-            **/.env
-            **/.env.*
-            !**/.env.example
-            **/vendor/**
-            **/node_modules/**
-            **/tests/**
-            **/phpunit.xml
-            **/vite.config.js
-            **/package.json
-            **/package-lock.json
-            **/admin_panel/**
-            **/webapp/**
-            **/api-bcv/**
-            **/.vscode/**
-            **/.idea/**
-            **/storage/logs/**
-            **/storage/framework/cache/data/**
-            **/storage/framework/sessions/**
-            **/storage/framework/views/**
-            **/.phpunit.result.cache
-            **/BRANCH_SCOPE.md
-            **/notas.md
-            **/.ftp-deploy-sync-state.json
-            **/.ftp-deploy-sync-state-api-v2.json
+          lftp -c "
+            set ssl:verify-certificate no;
+            set ftp:ssl-allow yes;
+            set ftp:ssl-force true;
+            set ftp:ssl-protect-data true;
+            set ftp:passive-mode true;
+            set net:max-retries 5;
+            set net:timeout 60;
+            set net:connection-limit 1;
+            set mirror:parallel-directories false;
+            set mirror:set-permissions false;
+            open -u \"${FTP_USERNAME}\" -p 21 ftp://${FTP_SERVER};
+            mirror -R --verbose --no-perms \
+              --exclude-glob .git/ \
+              --exclude-glob .github/ \
+              --exclude-glob .env \
+              --exclude-glob '.env.*' \
+              --exclude-glob vendor/ \
+              --exclude-glob node_modules/ \
+              --exclude-glob tests/ \
+              --exclude-glob api-bcv/ \
+              --exclude-glob phpunit.xml \
+              --exclude-glob vite.config.js \
+              --exclude-glob package.json \
+              --exclude-glob package-lock.json \
+              --exclude-glob .vscode/ \
+              --exclude-glob .idea/ \
+              --exclude-glob 'storage/logs/*' \
+              --exclude-glob 'storage/framework/cache/data/*' \
+              --exclude-glob 'storage/framework/sessions/*' \
+              --exclude-glob 'storage/framework/views/*' \
+              --exclude-glob .phpunit.result.cache \
+              --exclude-glob BRANCH_SCOPE.md \
+              --exclude-glob notas.md \
+              --exclude-glob .ftp-deploy-sync-state.json \
+              --exclude-glob .ftp-deploy-sync-state-api-v2.json \
+              ./api/ /domains/chefmargaro.com/public_html/api/;
+            bye;
+          "
