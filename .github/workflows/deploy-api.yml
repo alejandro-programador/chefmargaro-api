@@ -16,106 +16,86 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
-      # Hostinger puerto 21 = FTPES (STARTTLS): ftp:// + ssl-force (NO ftps://).
-      # Origen: ./api/  →  Destino: /domains/chefmargaro.com/public_html/api/
-      # El contenido de api/ queda DIRECTO en public_html/api/ (sin api/api).
-      - name: Sincronizar API por FTP
-        env:
-          FTP_SERVER: ${{ secrets.FTP_SERVER }}
-          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
-          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+      - name: Verificar estructura local de la API
         run: |
-          set -euo pipefail
+          test -f api/artisan
+          test -f api/public/index.php
+          test -d api/app
+          echo "OK: se subira el contenido de ./api/ -> /domains/chefmargaro.com/public_html/api/"
 
-          if [ -z "${FTP_SERVER:-}" ] || [ -z "${FTP_USERNAME:-}" ] || [ -z "${FTP_PASSWORD:-}" ]; then
-            echo "ERROR: Faltan secrets FTP_SERVER, FTP_USERNAME o FTP_PASSWORD en GitHub."
-            exit 1
-          fi
+      # protocol ftps + security loose + puerto 21 = lo que ya autentico bien en Hostinger
+      # local-dir ./api/  =>  el CONTENIDO de api/ (app, public, routes...)
+      # server-dir .../api/  =>  queda en public_html/api/{archivos}  (NO en api/api/)
+      - name: Sincronizar API por FTP
+        id: ftp_deploy
+        continue-on-error: true
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          port: 21
+          security: loose
+          timeout: 120000
+          local-dir: ./api/
+          server-dir: /domains/chefmargaro.com/public_html/api/
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/.env
+            **/.env.backup
+            **/.env.production
+            **/vendor/**
+            **/node_modules/**
+            **/tests/**
+            **/api-bcv/**
+            **/phpunit.xml
+            **/vite.config.js
+            **/package.json
+            **/package-lock.json
+            **/.vscode/**
+            **/.idea/**
+            **/*.log
+            **/.phpunit.result.cache
+            **/BRANCH_SCOPE.md
+            **/notas.md
 
-          if [ ! -d "./api" ] || [ ! -f "./api/artisan" ] || [ ! -f "./api/public/index.php" ]; then
-            echo "ERROR: No se encontro la API Laravel en ./api (artisan / public/index.php)."
-            exit 1
-          fi
-
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq lftp python3
-
-          python3 <<'PY'
-          import os
-          from pathlib import Path
-
-          server = os.environ["FTP_SERVER"].strip()
-          user = os.environ["FTP_USERNAME"]
-          password = os.environ["FTP_PASSWORD"]
-          remote = "/domains/chefmargaro.com/public_html/api/"
-
-          # netrc: login fiable en CI sin TTY (evita GetPass / anonymous)
-          netrc = Path.home() / ".netrc"
-          netrc.write_text(
-              f"machine {server}\nlogin {user}\npassword {password}\n",
-              encoding="utf-8",
-          )
-          netrc.chmod(0o600)
-
-          script = f"""
-          set ssl:verify-certificate no
-          set ftp:ssl-allow yes
-          set ftp:ssl-force true
-          set ftp:ssl-protect-data true
-          set ftp:passive-mode true
-          set cmd:fail-exit yes
-          set net:max-retries 5
-          set net:timeout 60
-          set net:persist-retries 5
-          set net:reconnect-interval-base 5
-          set net:connection-limit 1
-          set mirror:parallel-directories no
-          set mirror:set-permissions no
-          set xfer:clobber on
-
-          open -p 21 ftp://{server}
-
-          mkdir -p {remote}
-          cd {remote}
-          pwd
-          ls
-
-          # ./api/ -> directorio remoto actual (public_html/api/)
-          # Sin --delete: no borra en el hosting archivos que no esten en el repo
-          mirror -R --verbose --continue --no-perms \\
-            --exclude-glob .git/ \\
-            --exclude-glob .github/ \\
-            --exclude-glob .env \\
-            --exclude-glob .env.backup \\
-            --exclude-glob .env.production \\
-            --exclude-glob vendor/ \\
-            --exclude-glob node_modules/ \\
-            --exclude-glob tests/ \\
-            --exclude-glob api-bcv/ \\
-            --exclude-glob phpunit.xml \\
-            --exclude-glob vite.config.js \\
-            --exclude-glob package.json \\
-            --exclude-glob package-lock.json \\
-            --exclude-glob .vscode/ \\
-            --exclude-glob .idea/ \\
-            --exclude-glob *.log \\
-            --exclude-glob .phpunit.result.cache \\
-            --exclude-glob BRANCH_SCOPE.md \\
-            --exclude-glob notas.md \\
-            --exclude-glob .ftp-deploy-sync-state.json \\
-            --exclude-glob .ftp-deploy-sync-state-api-v2.json \\
-            ./api/ .
-
-          bye
-          """
-          Path("/tmp/deploy-api.lftp").write_text(script, encoding="utf-8")
-          print("Preparacion OK")
-          print(f"Destino: {remote}")
-          print(f"Servidor: {server}")
-          print(f"Usuario: {user[:3]}***")
-          PY
-
-          echo "Conectando y sincronizando contenido de ./api/ ..."
-          lftp -f /tmp/deploy-api.lftp
-          echo "Deploy FTP finalizado OK"
+      # Hostinger a veces falla 550 creando carpetas profundas a la 1a;
+      # el reintento suele completar porque las carpetas padre ya existen.
+      - name: Reintentar sincronizacion FTP
+        if: steps.ftp_deploy.outcome == 'failure'
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          port: 21
+          security: loose
+          timeout: 120000
+          local-dir: ./api/
+          server-dir: /domains/chefmargaro.com/public_html/api/
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/.env
+            **/.env.backup
+            **/.env.production
+            **/vendor/**
+            **/node_modules/**
+            **/tests/**
+            **/api-bcv/**
+            **/phpunit.xml
+            **/vite.config.js
+            **/package.json
+            **/package-lock.json
+            **/.vscode/**
+            **/.idea/**
+            **/*.log
+            **/.phpunit.result.cache
+            **/BRANCH_SCOPE.md
+            **/notas.md
