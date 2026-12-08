@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   deploy:
-    name: Deploy Laravel API por FTP
+    name: Deploy Laravel API por SSH
     runs-on: ubuntu-latest
 
     steps:
@@ -24,87 +24,59 @@ jobs:
           test -f api/artisan
           test -f api/public/index.php
           test -d api/app
-          echo "OK: se subira el contenido de ./api/ -> /domains/chefmargaro.com/public_html/api/"
+          echo "OK: se subira el contenido de ./api/ -> ~/domains/chefmargaro.com/public_html/api/"
 
-      # protocol ftps + security loose + puerto 21 = lo que ya autentico bien en Hostinger
-      # local-dir ./api/  =>  el CONTENIDO de api/ (app, public, routes...)
-      # server-dir .../api/  =>  queda en public_html/api/{archivos}  (NO en api/api/)
-      - name: Sincronizar API por FTP
-        id: ftp_deploy
-        continue-on-error: true
-        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          protocol: ftps
-          port: 21
-          security: loose
-          timeout: 120000
-          local-dir: ./api/
-          server-dir: /domains/chefmargaro.com/public_html/api/
-          exclude: |
-            **/.git*
-            **/.git*/**
-            **/.env
-            **/.env.backup
-            **/.env.production
-            **/vendor/**
-            **/node_modules/**
-            **/tests/**
-            **/api-bcv/**
-            **/phpunit.xml
-            **/vite.config.js
-            **/package.json
-            **/package-lock.json
-            **/.vscode/**
-            **/.idea/**
-            **/*.log
-            **/.phpunit.result.cache
-            **/BRANCH_SCOPE.md
-            **/notas.md
+      # Hostinger FTP/FTPS suele dar Timeout (control socket) desde GitHub Actions.
+      # Con SSH ya configurado, rsync es mas estable para sincronizar la API.
+      - name: Instalar rsync y sshpass
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq rsync sshpass
 
-      # Hostinger a veces falla 550 creando carpetas profundas a la 1a;
-      # el reintento suele completar porque las carpetas padre ya existen.
-      - name: Reintentar sincronizacion FTP
-        id: ftp_deploy_retry
-        if: steps.ftp_deploy.outcome == 'failure'
-        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          protocol: ftps
-          port: 21
-          security: loose
-          timeout: 120000
-          local-dir: ./api/
-          server-dir: /domains/chefmargaro.com/public_html/api/
-          exclude: |
-            **/.git*
-            **/.git*/**
-            **/.env
-            **/.env.backup
-            **/.env.production
-            **/vendor/**
-            **/node_modules/**
-            **/tests/**
-            **/api-bcv/**
-            **/phpunit.xml
-            **/vite.config.js
-            **/package.json
-            **/package-lock.json
-            **/.vscode/**
-            **/.idea/**
-            **/*.log
-            **/.phpunit.result.cache
-            **/BRANCH_SCOPE.md
-            **/notas.md
+      - name: Sincronizar API por SSH (rsync)
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USERNAME: ${{ secrets.SSH_USERNAME }}
+          SSHPASS: ${{ secrets.SSH_PASSWORD }}
+        run: |
+          set -euo pipefail
 
-      # Ejecuta composer + artisan en el hosting tras el FTP.
-      # Secretos requeridos en GitHub: SSH_HOST, SSH_PORT, SSH_USERNAME, SSH_PASSWORD
+          test -n "$SSH_HOST"
+          test -n "$SSH_PORT"
+          test -n "$SSH_USERNAME"
+          test -n "$SSHPASS"
+
+          sshpass -e rsync -avz --delete \
+            -e "ssh -p ${SSH_PORT} -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" \
+            --exclude '.git/' \
+            --exclude '.github/' \
+            --exclude '.env' \
+            --exclude '.env.backup' \
+            --exclude '.env.production' \
+            --exclude 'vendor/' \
+            --exclude 'node_modules/' \
+            --exclude 'tests/' \
+            --exclude 'api-bcv/' \
+            --exclude 'phpunit.xml' \
+            --exclude 'vite.config.js' \
+            --exclude 'package.json' \
+            --exclude 'package-lock.json' \
+            --exclude '.vscode/' \
+            --exclude '.idea/' \
+            --exclude '*.log' \
+            --exclude 'storage/logs/' \
+            --exclude 'storage/framework/cache/data/' \
+            --exclude 'storage/framework/sessions/' \
+            --exclude 'storage/framework/views/' \
+            --exclude '.phpunit.result.cache' \
+            --exclude 'BRANCH_SCOPE.md' \
+            --exclude 'notas.md' \
+            --exclude '.ftp-deploy-sync-state.json' \
+            --exclude '.ftp-deploy-sync-state-api-v2.json' \
+            ./api/ "${SSH_USERNAME}@${SSH_HOST}:domains/chefmargaro.com/public_html/api/"
+
+          echo "OK: sincronizacion rsync completada"
+
       - name: Post-deploy por SSH
-        if: steps.ftp_deploy.outcome == 'success' || steps.ftp_deploy_retry.outcome == 'success'
         uses: appleboy/ssh-action@v1.2.2
         with:
           host: ${{ secrets.SSH_HOST }}
