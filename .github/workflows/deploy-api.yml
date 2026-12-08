@@ -67,6 +67,7 @@ jobs:
       # Hostinger a veces falla 550 creando carpetas profundas a la 1a;
       # el reintento suele completar porque las carpetas padre ya existen.
       - name: Reintentar sincronizacion FTP
+        id: ftp_deploy_retry
         if: steps.ftp_deploy.outcome == 'failure'
         uses: SamKirkland/FTP-Deploy-Action@v4.4.0
         with:
@@ -99,3 +100,22 @@ jobs:
             **/.phpunit.result.cache
             **/BRANCH_SCOPE.md
             **/notas.md
+
+      # Ejecuta composer + artisan en el hosting tras el FTP.
+      # Secretos requeridos en GitHub: SSH_HOST, SSH_PORT, SSH_USERNAME, SSH_PASSWORD
+      - name: Post-deploy por SSH
+        if: steps.ftp_deploy.outcome == 'success' || steps.ftp_deploy_retry.outcome == 'success'
+        uses: appleboy/ssh-action@v1.2.2
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USERNAME }}
+          password: ${{ secrets.SSH_PASSWORD }}
+          port: ${{ secrets.SSH_PORT }}
+          command_timeout: 20m
+          script_stop: true
+          script: |
+            set -e
+            cd ~/domains/chefmargaro.com/public_html/api
+            composer install --no-dev --optimize-autoloader
+            php artisan optimize:clear
+            echo "OK: post-deploy completado"
