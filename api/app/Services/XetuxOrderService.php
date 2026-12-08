@@ -1311,6 +1311,15 @@ class XetuxOrderService
                 continue;
             }
 
+            $snapshot = $this->storedWhatsappItem($item->combinaciones);
+            if ($snapshot) {
+                $linked = $this->cartLineFromWhatsappSnapshot($snapshot, (int) $item->quantity);
+                if ($linked !== []) {
+                    $lines[] = $linked;
+                }
+                continue;
+            }
+
             if ($item->product_id) {
                 $product = $item->product;
                 $lines[] = [
@@ -1324,6 +1333,146 @@ class XetuxOrderService
         }
 
         return $lines;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function storedWhatsappItem(mixed $stored): array
+    {
+        if (! is_array($stored) || $stored === []) {
+            return [];
+        }
+        $isRow = isset($stored['kind']) || isset($stored['product_name']);
+        $rows = $isRow ? [$stored] : array_values($stored);
+        foreach ($rows as $row) {
+            if (is_array($row) && (string) ($row['kind'] ?? '') === 'whatsapp_item') {
+                return $row;
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * Reconstruye una línea de carrito desde un snapshot de WhatsApp.
+     * Si el Xetux ID coincide con un combo/extra local, el preview arma el JSON completo.
+     *
+     * @param  array<string, mixed>  $snapshot
+     * @return array<string, mixed>
+     */
+    protected function cartLineFromWhatsappSnapshot(array $snapshot, int $quantity): array
+    {
+        $xetuxId = (int) ($snapshot['xetux_product_id'] ?? 0);
+        $xetuxItemId = (int) ($snapshot['xetux_item_id'] ?? 0);
+        $combinaciones = is_array($snapshot['combinaciones'] ?? null) ? $snapshot['combinaciones'] : [];
+        $sauces = is_array($snapshot['included_sauces'] ?? null) ? $snapshot['included_sauces'] : [];
+        $drink = is_array($snapshot['included_drink'] ?? null) ? $snapshot['included_drink'] : null;
+        if ($drink === null && trim((string) ($snapshot['bebida'] ?? '')) !== '') {
+            $drink = [
+                'product_name' => (string) $snapshot['bebida'],
+                'quantity' => 1,
+            ];
+        }
+        if ($sauces === [] && $combinaciones !== []) {
+            [$combinaciones, $sauces, $drinkFromRows] = $this->splitStoredCombinaciones($combinaciones);
+            if ($drink === null) {
+                $drink = $drinkFromRows;
+            }
+        }
+
+        $combo = $this->findComboByXetuxIds($xetuxId, $xetuxItemId);
+        if ($combo) {
+            $line = [
+                'type' => 'combo',
+                'combo_id' => (int) $combo->combo_id,
+                'name' => $combo->name ?: (string) ($snapshot['product_name'] ?? 'Combo'),
+                'quantity' => max(1, $quantity),
+                'unit_price' => (float) ($snapshot['unit_price'] ?? $combo->price_eur ?? 0),
+                'xetux_product_id' => (int) ($combo->xetux_product_id ?: $xetuxId),
+                'xetux_item_id' => (int) ($combo->xetux_item_id ?: $xetuxItemId) ?: null,
+                'combinaciones' => $combinaciones,
+                'included_sauces' => $sauces,
+                'included_drink' => $drink,
+            ];
+            if (! empty($snapshot['topping'])) {
+                $line['topping'] = (string) $snapshot['topping'];
+            }
+
+            return $line;
+        }
+
+        $extra = $this->findExtraByXetuxIds($xetuxId, $xetuxItemId);
+        if ($extra) {
+            return [
+                'type' => 'extra',
+                'extra_id' => (int) $extra->extra_id,
+                'name' => (string) ($snapshot['product_name'] ?? $extra->title ?? 'Extra'),
+                'quantity' => max(1, $quantity),
+                'unit_price' => (float) ($snapshot['unit_price'] ?? $extra->price_eur ?? 0),
+                'xetux_product_id' => (int) ($extra->xetux_product_id ?: $xetuxId),
+                'xetux_item_id' => (int) ($extra->xetux_item_id ?: $xetuxItemId) ?: null,
+            ];
+        }
+
+        if ($xetuxId <= 0 && $xetuxItemId <= 0) {
+            return [];
+        }
+
+        $line = [
+            'type' => 'product',
+            'name' => (string) ($snapshot['product_name'] ?? 'Producto'),
+            'quantity' => max(1, $quantity),
+            'unit_price' => (float) ($snapshot['unit_price'] ?? 0),
+            'xetux_product_id' => $xetuxId > 0 ? $xetuxId : $xetuxItemId,
+            'xetux_item_id' => $xetuxItemId > 0 ? $xetuxItemId : null,
+            'combinaciones' => $combinaciones,
+        ];
+        if ($sauces !== []) {
+            $line['included_sauces'] = $sauces;
+        }
+        if ($drink !== null) {
+            $line['included_drink'] = $drink;
+        }
+        if (! empty($snapshot['topping'])) {
+            $line['topping'] = (string) $snapshot['topping'];
+        }
+
+        return $line;
+    }
+
+    protected function findComboByXetuxIds(int $xetuxId, int $xetuxItemId = 0): ?Combo
+    {
+        if ($xetuxId > 0) {
+            $combo = Combo::query()->where('xetux_product_id', $xetuxId)->first()
+                ?? Combo::query()->where('xetux_item_id', $xetuxId)->first();
+            if ($combo) {
+                return $combo;
+            }
+        }
+        if ($xetuxItemId > 0 && $xetuxItemId !== $xetuxId) {
+            return Combo::query()->where('xetux_product_id', $xetuxItemId)->first()
+                ?? Combo::query()->where('xetux_item_id', $xetuxItemId)->first();
+        }
+
+        return null;
+    }
+
+    protected function findExtraByXetuxIds(int $xetuxId, int $xetuxItemId = 0): ?Extra
+    {
+        if ($xetuxId > 0) {
+            $extra = Extra::query()->where('xetux_product_id', $xetuxId)->first()
+                ?? Extra::query()->where('xetux_item_id', $xetuxId)->first();
+            if ($extra) {
+                return $extra;
+            }
+        }
+        if ($xetuxItemId > 0 && $xetuxItemId !== $xetuxId) {
+            return Extra::query()->where('xetux_product_id', $xetuxItemId)->first()
+                ?? Extra::query()->where('xetux_item_id', $xetuxItemId)->first();
+        }
+
+        return null;
     }
 
     /**

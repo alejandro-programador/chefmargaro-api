@@ -41,6 +41,7 @@ class StoreCheckoutOrderRequest extends FormRequest
             'reference_point' => ['nullable', 'string', 'max:500'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'total_amount' => ['required', 'numeric', 'min:0'],
+            'shipping_cost' => ['nullable', 'numeric', 'min:0', 'max:500'],
             'cart_lines' => ['required', 'array', 'min:1'],
             'cart_lines.*.type' => ['required', 'string', 'in:combo,extra,product'],
             'cart_lines.*.name' => ['required', 'string', 'max:200'],
@@ -71,9 +72,27 @@ class StoreCheckoutOrderRequest extends FormRequest
             'cart_lines.*.included_drink.quantity' => ['nullable', 'integer', 'min:0'],
             'cart_lines.*.included_drink.xetux_product_id' => ['nullable', 'integer', 'min:1'],
             'cart_lines.*.included_drink.xetux_item_id' => ['nullable', 'integer', 'min:1'],
+            'cart_lines.*.sku' => ['nullable', 'string', 'max:80'],
+            'cart_lines.*.topping' => ['nullable', 'string', 'max:120'],
             'payment_method' => ['nullable', 'string', Rule::in(['cash', 'bank_transfer', 'mobile_payment'])],
             'reference_number' => ['nullable', 'string', 'max:12'],
             'proof_image' => ['nullable', 'image', 'max:5120'],
+            'proof_image_url' => ['nullable', 'string', 'max:2048', 'url'],
         ];
+    }
+
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($validator) {
+            foreach ($this->input('cart_lines', []) as $index => $line) {
+                if (! is_array($line)) {
+                    continue;
+                }
+                $linked = ! empty($line['combo_id']) || ! empty($line['extra_id']) || ! empty($line['product_id']) || ! empty($line['xetux_product_id']);
+                if (! $linked) {
+                    $validator->errors()->add("cart_lines.$index.xetux_product_id", 'La línea necesita un producto del catálogo.');
+                }
+            }
+        });
     }
 }

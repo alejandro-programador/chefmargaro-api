@@ -38,6 +38,7 @@ class Order extends Model
         'notes',
         'customer_phone',
         'customer_cedula',
+        'shipping_cost',
         'xetux_order_id',
         'xetux_tracking_number',
     ];

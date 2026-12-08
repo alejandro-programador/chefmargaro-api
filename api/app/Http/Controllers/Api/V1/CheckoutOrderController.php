@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\StoreCheckoutOrderRequest;
 use App\Http\Resources\Api\V1\OrderResource;
+use App\Models\Combo;
 use App\Models\Customer;
+use App\Models\Extra;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Payment;
@@ -41,13 +43,14 @@ class CheckoutOrderController extends Controller
     public function store(StoreCheckoutOrderRequest $request, XetuxOrderService $xetuxOrders)
     {
         $data = $request->validated();
-        $xetuxPayload = null;
 
         try {
             $this->ensureOrderContactColumns();
-            $order = DB::transaction(function () use ($data, $request, $xetuxOrders, &$xetuxPayload) {
+            $this->ensureOrderShippingColumn();
+            [$order, $payment] = DB::transaction(function () use ($data, $request, $xetuxOrders) {
                 $customer = $this->resolveCustomer($data);
-                $cartLines = $xetuxOrders->resolveCartLines($data['cart_lines']);
+                // Linkea combos/extras por xetux_product_id (pedidos WhatsApp/RayoFlow).
+                $cartLines = $xetuxOrders->resolveCartLines($this->linkCatalogLines($data['cart_lines']));
 
                 do {
                     $trackingToken = Str::random(32);
@@ -65,52 +68,32 @@ class CheckoutOrderController extends Controller
                     'notes' => $data['notes'] ?? null,
                     'customer_phone' => trim((string) ($data['customer']['phone'] ?? '')) ?: null,
                     'customer_cedula' => preg_replace('/\D+/', '', (string) ($data['customer']['cedula'] ?? '')) ?: null,
+                    'shipping_cost' => round((float) ($data['shipping_cost'] ?? 0), 2),
                 ]);
 
                 foreach ($cartLines as $line) {
                     $this->createOrderItem($order->order_id, $line);
                 }
 
-                $this->storeCheckoutPayment($order, $data, $request);
+                // No envía a Xetux aquí: queda pendiente hasta aprobar el pago en el admin.
+                $payment = $this->storeCheckoutPayment($order, $data, $request);
 
-                $xetuxPayload = $xetuxOrders->buildPayload(
-                    $order,
-                    $customer,
-                    $cartLines,
-                    $this->checkoutMeta($data)
-                );
-                $xetuxOrders->send($xetuxPayload);
-
-                $xetuxOrder = $xetuxPayload['orders'][0] ?? [];
-                $tracking = $xetuxOrder['trackingNumber'] ?? null;
-                $order->update([
-                    'xetux_order_id' => $xetuxOrder['id'] ?? null,
-                    'xetux_tracking_number' => $tracking,
-                ]);
-                if (is_string($tracking) && $tracking !== '') {
-                    Payment::where('order_id', $order->order_id)
-                        ->where(function ($query) {
-                            $query->whereNull('reference_number')->orWhere('reference_number', '');
-                        })
-                        ->update(['reference_number' => $tracking]);
-                }
-
-                return $order->fresh();
+                return [$order->fresh(), $payment];
             });
 
-            $order->load(['customer', 'orderItems.combo', 'orderItems.extra', 'orderItems.product']);
+            $order->load(['customer', 'orderItems.combo', 'orderItems.extra', 'orderItems.product', 'payments']);
+            $statusUrl = $payment ? $this->paymentStatusUrl($payment, (float) $order->total_amount) : null;
 
             return response()->json([
-                'message' => 'Orden creada y sincronizada con Xetux',
+                'message' => 'Orden creada. Queda pendiente hasta que se apruebe el pago.',
+                'order_id' => $order->order_id,
+                'payment_id' => $payment?->payment_id,
+                'status_url' => $statusUrl,
                 'data' => new OrderResource($order),
-                'xetux_send_url' => config('xetux.send_url'),
-                'xetux_payload' => $xetuxPayload,
             ], 201);
         } catch (RuntimeException $e) {
             return response()->json([
                 'message' => $e->getMessage(),
-                'xetux_send_url' => config('xetux.send_url'),
-                'xetux_payload' => $xetuxPayload,
             ], 422);
         } catch (\Throwable $e) {
             report($e);
@@ -128,7 +111,7 @@ class CheckoutOrderController extends Controller
     protected function buildXetuxPayload(array $data, XetuxOrderService $xetuxOrders): array
     {
         $customer = $this->customerForPreview($data);
-        $cartLines = $xetuxOrders->resolveCartLines($data['cart_lines']);
+        $cartLines = $xetuxOrders->resolveCartLines($this->linkCatalogLines($data['cart_lines']));
 
         $previewOrderId = ((int) Order::max('order_id')) + 1;
         $order = new Order([
@@ -150,6 +133,17 @@ class CheckoutOrderController extends Controller
         Schema::table('orders', function (Blueprint $table) {
             $table->string('customer_phone', 30)->nullable();
             $table->string('customer_cedula', 20)->nullable();
+        });
+    }
+
+    protected function ensureOrderShippingColumn(): void
+    {
+        if (Schema::hasColumn('orders', 'shipping_cost')) {
+            return;
+        }
+
+        Schema::table('orders', function (Blueprint $table) {
+            $table->decimal('shipping_cost', 8, 2)->nullable()->default(0);
         });
     }
 
@@ -229,55 +223,183 @@ class CheckoutOrderController extends Controller
         ];
 
         if ($type === 'combo') {
-            $item['combo_id'] = (int) $line['combo_id'];
-            $rows = is_array($line['combinaciones'] ?? null) ? $line['combinaciones'] : [];
-            $preferences = ['kind' => 'roll_preferences'];
-            $hasPreferences = false;
-            if (array_key_exists('rollsConSesamo', $line)) {
-                $preferences['rollsConSesamo'] = $line['rollsConSesamo'];
-                $hasPreferences = true;
-            }
-            if (array_key_exists('rollsConQuesoCremaCebollin', $line)) {
-                $preferences['rollsConQuesoCremaCebollin'] = $line['rollsConQuesoCremaCebollin'];
-                $hasPreferences = true;
-            }
-            if ($hasPreferences) {
-                $rows[] = $preferences;
-            }
-            if ($rows !== []) {
-                $item['combinaciones'] = $rows;
+            $comboId = (int) ($line['combo_id'] ?? 0);
+            // Sin combo_id real no inventar FK=0: guardar snapshot WhatsApp con IDs Xetux.
+            if ($comboId <= 0) {
+                $item['combinaciones'] = [$this->whatsappSnapshot($line)];
+            } else {
+                $item['combo_id'] = $comboId;
+                $rows = is_array($line['combinaciones'] ?? null) ? $line['combinaciones'] : [];
+                $preferences = ['kind' => 'roll_preferences'];
+                $hasPreferences = false;
+                if (array_key_exists('rollsConSesamo', $line)) {
+                    $preferences['rollsConSesamo'] = $line['rollsConSesamo'];
+                    $hasPreferences = true;
+                }
+                if (array_key_exists('rollsConQuesoCremaCebollin', $line)) {
+                    $preferences['rollsConQuesoCremaCebollin'] = $line['rollsConQuesoCremaCebollin'];
+                    $hasPreferences = true;
+                }
+                if ($hasPreferences) {
+                    $rows[] = $preferences;
+                }
+                if ($rows !== []) {
+                    $item['combinaciones'] = $rows;
+                }
             }
         } elseif ($type === 'extra') {
-            $item['extra_id'] = (int) $line['extra_id'];
-            if (! empty($line['flavor']) && is_array($line['flavor'])) {
-                $item['combinaciones'] = [$line['flavor']];
+            $extraId = (int) ($line['extra_id'] ?? 0);
+            if ($extraId <= 0) {
+                $item['combinaciones'] = [$this->whatsappSnapshot($line)];
+            } else {
+                $item['extra_id'] = $extraId;
+                if (! empty($line['flavor']) && is_array($line['flavor'])) {
+                    $item['combinaciones'] = [$line['flavor']];
+                }
             }
         } elseif ($type === 'product') {
             $item['product_id'] = (int) ($line['product_id'] ?? 0) ?: null;
+            if (! $item['product_id']) {
+                $item['combinaciones'] = [$this->whatsappSnapshot($line)];
+            }
+        } else {
+            $item['combinaciones'] = [$this->whatsappSnapshot($line)];
         }
 
         OrderItem::create($item);
     }
 
     /**
+     * @param  array<int, array<string, mixed>>  $lines
+     * @return array<int, array<string, mixed>>
+     */
+    protected function linkCatalogLines(array $lines): array
+    {
+        return array_map(function ($line) {
+            if (! is_array($line)) {
+                return $line;
+            }
+            $xetuxId = (int) ($line['xetux_product_id'] ?? 0);
+            $xetuxItemId = (int) ($line['xetux_item_id'] ?? 0);
+            $hasLocal = ! empty($line['combo_id']) || ! empty($line['extra_id']) || ! empty($line['product_id']);
+            if ($hasLocal || ($xetuxId <= 0 && $xetuxItemId <= 0)) {
+                return $line;
+            }
+            $combo = $this->findCatalogCombo($xetuxId, $xetuxItemId);
+            if ($combo) {
+                $line['type'] = 'combo';
+                $line['combo_id'] = $combo->combo_id;
+                if (empty($line['xetux_product_id']) && $combo->xetux_product_id) {
+                    $line['xetux_product_id'] = (int) $combo->xetux_product_id;
+                }
+
+                return $line;
+            }
+            $extra = $this->findCatalogExtra($xetuxId, $xetuxItemId);
+            if ($extra) {
+                $line['type'] = 'extra';
+                $line['extra_id'] = $extra->extra_id;
+                if (empty($line['xetux_product_id']) && $extra->xetux_product_id) {
+                    $line['xetux_product_id'] = (int) $extra->xetux_product_id;
+                }
+
+                return $line;
+            }
+            $line['type'] = 'product';
+
+            return $line;
+        }, $lines);
+    }
+
+    protected function findCatalogCombo(int $xetuxId, int $xetuxItemId = 0): ?Combo
+    {
+        if ($xetuxId > 0) {
+            $combo = Combo::query()->where('xetux_product_id', $xetuxId)->first()
+                ?? Combo::query()->where('xetux_item_id', $xetuxId)->first();
+            if ($combo) {
+                return $combo;
+            }
+        }
+        if ($xetuxItemId > 0 && $xetuxItemId !== $xetuxId) {
+            return Combo::query()->where('xetux_product_id', $xetuxItemId)->first()
+                ?? Combo::query()->where('xetux_item_id', $xetuxItemId)->first();
+        }
+
+        return null;
+    }
+
+    protected function findCatalogExtra(int $xetuxId, int $xetuxItemId = 0): ?Extra
+    {
+        if ($xetuxId > 0) {
+            $extra = Extra::query()->where('xetux_product_id', $xetuxId)->first()
+                ?? Extra::query()->where('xetux_item_id', $xetuxId)->first();
+            if ($extra) {
+                return $extra;
+            }
+        }
+        if ($xetuxItemId > 0 && $xetuxItemId !== $xetuxId) {
+            return Extra::query()->where('xetux_product_id', $xetuxItemId)->first()
+                ?? Extra::query()->where('xetux_item_id', $xetuxItemId)->first();
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $line
+     * @return array<string, mixed>
+     */
+    protected function whatsappSnapshot(array $line): array
+    {
+        $drink = is_array($line['included_drink'] ?? null) ? $line['included_drink'] : [];
+        $sauces = array_values(array_filter(
+            is_array($line['included_sauces'] ?? null) ? $line['included_sauces'] : [],
+            'is_array'
+        ));
+
+        $snapshot = [
+            'kind' => 'whatsapp_item',
+            'product_name' => (string) ($line['name'] ?? 'Producto'),
+            'xetux_product_id' => (int) ($line['xetux_product_id'] ?? 0) ?: null,
+            'xetux_item_id' => (int) ($line['xetux_item_id'] ?? 0) ?: null,
+            'sku' => (string) ($line['sku'] ?? ''),
+            'unit_price' => round((float) ($line['unit_price'] ?? 0), 2),
+            'combinaciones' => array_values(array_filter($line['combinaciones'] ?? [], 'is_array')),
+            'bebida' => (string) ($drink['product_name'] ?? ''),
+            'topping' => (string) ($line['topping'] ?? ''),
+        ];
+        if ($sauces !== []) {
+            $snapshot['included_sauces'] = $sauces;
+        }
+        if ($drink !== []) {
+            $snapshot['included_drink'] = $drink;
+        }
+
+        return $snapshot;
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      */
-    protected function storeCheckoutPayment(Order $order, array $data, StoreCheckoutOrderRequest $request): void
+    protected function storeCheckoutPayment(Order $order, array $data, StoreCheckoutOrderRequest $request): ?Payment
     {
         $method = $data['payment_method'] ?? null;
         if (! is_string($method) || $method === '') {
-            return;
+            return null;
         }
 
         $proofUrl = null;
-        if ($request->hasFile('proof_image')) {
+        $remoteUrl = isset($data['proof_image_url']) ? trim((string) $data['proof_image_url']) : '';
+        if ($remoteUrl !== '') {
+            $proofUrl = $remoteUrl;
+        } elseif ($request->hasFile('proof_image')) {
             $imagePath = $request->file('proof_image')->store('payments', 'public');
             $proofUrl = PublicStorageUrl::absoluteUrl($imagePath);
         }
 
         $reference = isset($data['reference_number']) ? trim((string) $data['reference_number']) : '';
 
-        Payment::create([
+        return Payment::create([
             'order_id' => $order->order_id,
             'branch_id' => $data['branch_id'],
             'payment_method' => $method,
@@ -287,5 +409,25 @@ class CheckoutOrderController extends Controller
             'payment_reference_number' => $method === 'mobile_payment' && $reference !== '' ? $reference : null,
             'reported_amount' => $data['total_amount'],
         ]);
+    }
+
+    protected function paymentStatusUrl(Payment $payment, float $amount): string
+    {
+        if (! $payment->status_view_token) {
+            do {
+                $token = Str::random(48);
+            } while (Payment::where('status_view_token', $token)->exists());
+            $payment->update(['status_view_token' => $token]);
+            $payment->refresh();
+        }
+
+        $publicBase = config('app.public_url') ?: config('app.url');
+        $apiBase = rtrim((string) config('app.api_url'), '/');
+        $statusPagePath = '/'.ltrim((string) config('app.payment_status_page_path', '/payment-status.html'), '/');
+
+        return rtrim((string) $publicBase, '/').$statusPagePath
+            .'?token='.$payment->status_view_token
+            .'&api_base='.urlencode($apiBase)
+            .'&amount='.urlencode((string) $amount);
     }
 }
