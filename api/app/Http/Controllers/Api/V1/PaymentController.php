@@ -270,6 +270,48 @@ class PaymentController extends Controller
     }
 
     /**
+     * Vista previa del JSON que se enviaría a Xetux (no aprueba ni envía).
+     * GET /api/v1/payments/{payment}/xetux-preview
+     */
+    public function previewXetux(Request $request, Payment $payment, XetuxOrderService $xetuxOrders)
+    {
+        $branchId = BranchScope::requestedBranchId($request);
+        if ($branchId !== null && ! $this->paymentAccessibleForBranch($payment, $branchId)) {
+            abort(404);
+        }
+
+        if (! $payment->order_id) {
+            return response()->json([
+                'message' => 'Este pago no tiene una orden asociada.',
+            ], 422);
+        }
+
+        $order = Order::with(['customer', 'orderItems.combo', 'orderItems.extra', 'orderItems.product'])
+            ->find($payment->order_id);
+
+        if (! $order) {
+            return response()->json([
+                'message' => 'No se encontró la orden asociada al pago.',
+            ], 404);
+        }
+
+        try {
+            $payload = $xetuxOrders->payloadForStoredOrder($order);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json([
+                'message' => $e->getMessage() ?: 'No se pudo armar el JSON de Xetux.',
+            ], 422);
+        }
+
+        return response()->json([
+            'xetux_send_url' => config('xetux.send_url'),
+            'xetux_payload' => $payload,
+        ]);
+    }
+
+    /**
      * Update the specified resource in storage.
      */
     public function update(Request $request, Payment $payment, XetuxOrderService $xetuxOrders)
