@@ -282,10 +282,10 @@ class CheckoutOrderController extends Controller
             $xetuxId = (int) ($line['xetux_product_id'] ?? 0);
             $xetuxItemId = (int) ($line['xetux_item_id'] ?? 0);
             $hasLocal = ! empty($line['combo_id']) || ! empty($line['extra_id']) || ! empty($line['product_id']);
-            if ($hasLocal || ($xetuxId <= 0 && $xetuxItemId <= 0)) {
+            if ($hasLocal) {
                 return $line;
             }
-            $combo = $this->findCatalogCombo($xetuxId, $xetuxItemId);
+            $combo = $this->findCatalogCombo($xetuxId, $xetuxItemId, (string) ($line['name'] ?? ''));
             if ($combo) {
                 $line['type'] = 'combo';
                 $line['combo_id'] = $combo->combo_id;
@@ -295,7 +295,7 @@ class CheckoutOrderController extends Controller
 
                 return $line;
             }
-            $extra = $this->findCatalogExtra($xetuxId, $xetuxItemId);
+            $extra = $this->findCatalogExtra($xetuxId, $xetuxItemId, (string) ($line['name'] ?? ''));
             if ($extra) {
                 $line['type'] = 'extra';
                 $line['extra_id'] = $extra->extra_id;
@@ -305,13 +305,16 @@ class CheckoutOrderController extends Controller
 
                 return $line;
             }
-            $line['type'] = 'product';
+            // WhatsApp/RayoFlow: sin id local, guardar como product + snapshot con xetux_*.
+            if ($xetuxId > 0 || $xetuxItemId > 0) {
+                $line['type'] = 'product';
+            }
 
             return $line;
         }, $lines);
     }
 
-    protected function findCatalogCombo(int $xetuxId, int $xetuxItemId = 0): ?Combo
+    protected function findCatalogCombo(int $xetuxId, int $xetuxItemId = 0, string $name = ''): ?Combo
     {
         if ($xetuxId > 0) {
             $combo = Combo::query()->where('xetux_product_id', $xetuxId)->first()
@@ -321,14 +324,17 @@ class CheckoutOrderController extends Controller
             }
         }
         if ($xetuxItemId > 0 && $xetuxItemId !== $xetuxId) {
-            return Combo::query()->where('xetux_product_id', $xetuxItemId)->first()
+            $combo = Combo::query()->where('xetux_product_id', $xetuxItemId)->first()
                 ?? Combo::query()->where('xetux_item_id', $xetuxItemId)->first();
+            if ($combo) {
+                return $combo;
+            }
         }
 
-        return null;
+        return $this->findComboByNormalizedName($name);
     }
 
-    protected function findCatalogExtra(int $xetuxId, int $xetuxItemId = 0): ?Extra
+    protected function findCatalogExtra(int $xetuxId, int $xetuxItemId = 0, string $name = ''): ?Extra
     {
         if ($xetuxId > 0) {
             $extra = Extra::query()->where('xetux_product_id', $xetuxId)->first()
@@ -338,11 +344,50 @@ class CheckoutOrderController extends Controller
             }
         }
         if ($xetuxItemId > 0 && $xetuxItemId !== $xetuxId) {
-            return Extra::query()->where('xetux_product_id', $xetuxItemId)->first()
+            $extra = Extra::query()->where('xetux_product_id', $xetuxItemId)->first()
                 ?? Extra::query()->where('xetux_item_id', $xetuxItemId)->first();
+            if ($extra) {
+                return $extra;
+            }
         }
 
-        return null;
+        return $this->findExtraByNormalizedName($name);
+    }
+
+    protected function normalizeCatalogName(string $name): string
+    {
+        $value = strtoupper(trim($name));
+        $value = preg_replace('/\s+/', ' ', $value) ?? $value;
+
+        return $value;
+    }
+
+    protected function findComboByNormalizedName(string $name): ?Combo
+    {
+        $needle = $this->normalizeCatalogName($name);
+        if ($needle === '') {
+            return null;
+        }
+
+        return Combo::query()
+            ->get(['combo_id', 'name', 'xetux_product_id', 'xetux_item_id'])
+            ->first(function (Combo $combo) use ($needle) {
+                return $this->normalizeCatalogName((string) $combo->name) === $needle;
+            });
+    }
+
+    protected function findExtraByNormalizedName(string $name): ?Extra
+    {
+        $needle = $this->normalizeCatalogName($name);
+        if ($needle === '') {
+            return null;
+        }
+
+        return Extra::query()
+            ->get(['extra_id', 'title', 'xetux_product_id', 'xetux_item_id'])
+            ->first(function (Extra $extra) use ($needle) {
+                return $this->normalizeCatalogName((string) ($extra->title ?? '')) === $needle;
+            });
     }
 
     /**
