@@ -38,7 +38,7 @@ jobs:
           timeout: 60000
           local-dir: ./deploy-api/
           # Ruta absoluta desde el home FTP (como en FileZilla)
-          server-dir: /domains/chefmargaro.com/public_html/api/
+          server-dir: /domains/chefmargaro.com/public_html/
           exclude: |
             **/.git*
             **/.git*/**
@@ -64,3 +64,4 @@ jobs:
             **/storage/framework/views/**
             **/.phpunit.result.cache
             **/BRANCH_SCOPE.md
+            **/notas.md
