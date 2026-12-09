@@ -13,14 +13,19 @@ use Illuminate\Support\Facades\Log;
  */
 class RayoflowNotifier
 {
+    /** Aviso de pago rechazado; no es un order_status, se dispara cuando payment_status pasa a failed. */
+    public const PAYMENT_REJECTED = 'payment_rejected';
+
     /**
-     * Estados que se le avisan al cliente: los pasos de delivery y retiro, más cancelado.
+     * Estados que se le avisan al cliente: pago aprobado, los pasos de delivery y retiro, y cancelado.
+     * Rayoflow decide cuáles van solo a clientes del chatbot.
      *
      * @return list<string>
      */
     public static function notifiableStatuses(): array
     {
         return array_values(array_unique(array_merge(
+            [OrderStatus::PAYMENT_VERIFIED],
             array_column(OrderStatus::adminOptionsFor('delivery'), 'value'),
             array_column(OrderStatus::adminOptionsFor('pickup'), 'value'),
             [OrderStatus::CANCELLED],
@@ -32,20 +37,31 @@ class RayoflowNotifier
         if ($status === OrderStatus::CANCELLED) {
             return '❌ Pedido cancelado';
         }
+        if ($status === self::PAYMENT_REJECTED) {
+            return '❌ Pago rechazado';
+        }
 
         return OrderStatus::customerLabel($status, $deliveryType);
     }
 
     public static function orderStatusChanged(Order $order): void
     {
+        $status = strtolower((string) $order->order_status);
+        if (in_array($status, self::notifiableStatuses(), true)) {
+            self::notify($order, $status);
+        }
+    }
+
+    public static function paymentRejected(Order $order): void
+    {
+        self::notify($order, self::PAYMENT_REJECTED);
+    }
+
+    private static function notify(Order $order, string $status): void
+    {
         $url = (string) config('services.rayoflow.order_status_url');
         $secret = (string) config('services.rayoflow.secret');
         if ($url === '' || $secret === '') {
-            return;
-        }
-
-        $status = strtolower((string) $order->order_status);
-        if (! in_array($status, self::notifiableStatuses(), true)) {
             return;
         }
 
@@ -64,6 +80,7 @@ class RayoflowNotifier
             'customer_label' => self::customerText($status, $order->delivery_type),
             'phone' => $phone,
             'xetux_tracking_number' => $order->xetux_tracking_number,
+            'branch_name' => $order->branch?->name,
             'changed_at' => now()->toIso8601String(),
         ];
 
