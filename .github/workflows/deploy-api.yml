@@ -63,6 +63,9 @@ jobs:
             --exclude '.vscode/' \
             --exclude '.idea/' \
             --exclude '*.log' \
+            --exclude 'storage/app/public/' \
+            --exclude 'storage/app/private/' \
+            --exclude 'public/storage' \
             --exclude 'storage/logs/' \
             --exclude 'storage/framework/cache/data/' \
             --exclude 'storage/framework/sessions/' \
@@ -89,5 +92,6 @@ jobs:
             set -e
             cd ~/domains/chefmargaro.com/public_html/api
             composer install --no-dev --optimize-autoloader
+            php artisan storage:link || true
             php artisan optimize:clear
             echo "OK: post-deploy completado"
