@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Order;
+use App\Models\Payment;
 use App\Support\OrderStatus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -52,12 +53,13 @@ class RayoflowNotifier
         }
     }
 
-    public static function paymentRejected(Order $order): void
+    /** El payment_id permite que el chatbot reciba el nuevo comprobante para este mismo pago. */
+    public static function paymentRejected(Order $order, Payment $payment): void
     {
-        self::notify($order, self::PAYMENT_REJECTED);
+        self::notify($order, self::PAYMENT_REJECTED, $payment->payment_id);
     }
 
-    private static function notify(Order $order, string $status): void
+    private static function notify(Order $order, string $status, $paymentId = null): void
     {
         $url = (string) config('services.rayoflow.order_status_url');
         $secret = (string) config('services.rayoflow.secret');
@@ -81,6 +83,10 @@ class RayoflowNotifier
             'phone' => $phone,
             'xetux_tracking_number' => $order->xetux_tracking_number,
             'branch_name' => $order->branch?->name,
+            'payment_id' => $paymentId,
+            'tracking_link' => $order->tracking_token
+                ? rtrim((string) config('app.frontend_url', 'http://localhost:3000'), '/').'/order-tracking/'.$order->tracking_token
+                : null,
             'changed_at' => now()->toIso8601String(),
         ];
 
