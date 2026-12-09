@@ -13,21 +13,21 @@ return new class extends Migration
      * - contact_messages: formulario Contáctanos de la web.
      * - xetux_product_mappings: pantalla Configuración Xetux del admin.
      *
-     * Sin claves foráneas: extras.extra_id es int con signo en la BD real y no coincide
-     * con los tipos de Laravel. La limpieza al borrar un extra la hace ExtraController.
+     * Estructura igual a la de producción (extra_extra, contact_messages y
+     * xetux_product_mappings ya existían allí). Sin claves foráneas en las nuevas porque
+     * el tipo de extras.extra_id no es el mismo en todas las bases; la limpieza al borrar
+     * un extra la hace ExtraController.
      * El mismo SQL está en database/sql/2026_12_09_admin_link_tables.sql para correrlo a mano.
      */
     public function up(): void
     {
         if (! Schema::hasTable('extra_extra')) {
             Schema::create('extra_extra', function (Blueprint $table) {
-                $table->increments('id');
-                $table->integer('parent_extra_id');
-                $table->integer('child_extra_id');
+                $table->unsignedBigInteger('parent_extra_id');
+                $table->unsignedBigInteger('child_extra_id');
                 $table->integer('sort_order')->default(0);
-                $table->timestamps();
 
-                $table->unique(['parent_extra_id', 'child_extra_id']);
+                $table->primary(['parent_extra_id', 'child_extra_id']);
                 $table->index('child_extra_id');
             });
         }
@@ -35,7 +35,7 @@ return new class extends Migration
         if (! Schema::hasTable('extra_hidden_products')) {
             Schema::create('extra_hidden_products', function (Blueprint $table) {
                 $table->increments('id');
-                $table->integer('extra_id');
+                $table->unsignedBigInteger('extra_id');
                 $table->unsignedInteger('xetux_product_id');
                 $table->timestamps();
 

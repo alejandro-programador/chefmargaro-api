@@ -27,23 +27,23 @@ class AdminTables
         return self::$known[$table];
     }
 
-    public static function extraLinksReady(): bool
-    {
-        return self::has('extra_extra') && self::has('extra_hidden_products');
-    }
-
     /**
      * Relaciones de un extra que se pueden cargar sin romper si faltan las tablas.
+     * Cada tabla cuenta por separado: extras internos funciona aunque falte la de ocultos.
      *
      * @return list<string>
      */
     public static function extraRelations(string $prefix = ''): array
     {
-        if (! self::extraLinksReady()) {
-            return [];
+        $relations = [];
+        if (self::has('extra_extra')) {
+            $relations[] = $prefix.'children';
+        }
+        if (self::has('extra_hidden_products')) {
+            $relations[] = $prefix.'hiddenProducts';
         }
 
-        return [$prefix.'children', $prefix.'hiddenProducts'];
+        return $relations;
     }
 
     public static function missing(string $what): \Illuminate\Http\JsonResponse
