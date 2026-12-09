@@ -18,6 +18,8 @@ use App\Http\Controllers\Api\V1\PermissionController;
 use App\Http\Controllers\Api\V1\XetuxCatalogueController;
 use App\Http\Controllers\Api\V1\BcvExchangeRateController;
 use App\Http\Controllers\Api\V1\DeliveryPriceController;
+use App\Http\Controllers\Api\V1\ContactMessageController;
+use App\Http\Controllers\Api\V1\XetuxProductMappingController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -45,7 +47,16 @@ Route::prefix('v1')->group(function () {
     
     // Extras
     Route::post('extras/sync-drink-families', [ExtraController::class, 'syncDrinkFamilies']);
+    Route::put('extras/{extra}/extras', [ExtraController::class, 'syncChildren']);
+    Route::put('extras/{extra}/hidden-products', [ExtraController::class, 'syncHiddenProducts']);
     Route::apiResource('extras', ExtraController::class);
+
+    // Contáctanos (la web envía, el admin lee). Límite para que no llenen la tabla con spam.
+    Route::post('contact-messages', [ContactMessageController::class, 'store'])->middleware('throttle:5,1');
+    Route::apiResource('contact-messages', ContactMessageController::class)->only(['index', 'show']);
+
+    // Configuración Xetux del admin
+    Route::apiResource('xetux-product-mappings', XetuxProductMappingController::class);
     
     // Combos
     Route::apiResource('combos', ComboController::class);
