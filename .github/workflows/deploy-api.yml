@@ -92,6 +92,8 @@ jobs:
             set -e
             cd ~/domains/chefmargaro.com/public_html/api
             composer install --no-dev --optimize-autoloader
-            php artisan storage:link || true
+            # artisan storage:link falla en Hostinger (exec() deshabilitado), se usa ln.
+            mkdir -p storage/app/public
+            ln -sfn ../storage/app/public public/storage
             php artisan optimize:clear
             echo "OK: post-deploy completado"
