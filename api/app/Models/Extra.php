@@ -89,6 +89,36 @@ class Extra extends Model
     }
 
     /**
+     * Extras que se ofrecen dentro de este extra (sección Extras en la web).
+     */
+    public function children()
+    {
+        return $this->belongsToMany(Extra::class, 'extra_extra', 'parent_extra_id', 'child_extra_id')
+            ->withPivot('sort_order')
+            ->orderBy('extra_extra.sort_order');
+    }
+
+    /**
+     * Productos de la familia de bebida que no se muestran en la web.
+     */
+    public function hiddenProducts()
+    {
+        return $this->hasMany(ExtraHiddenProduct::class, 'extra_id', 'extra_id');
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function hiddenProductIds(): array
+    {
+        if (! $this->relationLoaded('hiddenProducts')) {
+            return [];
+        }
+
+        return $this->hiddenProducts->pluck('xetux_product_id')->map(fn ($id) => (int) $id)->values()->all();
+    }
+
+    /**
      * Extra de bebida por familia: el producto Xetux se elige al pedir el sabor.
      */
     public function isDrinkFamily(): bool

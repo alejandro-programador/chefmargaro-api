@@ -15,6 +15,9 @@ class ExtraResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $hidden = $this->hiddenProductIds();
+        $flavors = collect($this->flavorOptions);
+
         return [
             'id' => $this->extra_id,
             'extra_id' => $this->extra_id,
@@ -26,7 +29,19 @@ class ExtraResource extends JsonResource
                 ? (config('xetux.drink_extra_families')[(int) $this->xetux_family_id]['title'] ?? null)
                 : null,
             'requires_flavor' => $this->isDrinkFamily(),
-            'flavors' => $this->flavorOptions,
+            // La web solo ve los sabores visibles; el admin recibe la familia completa en family_products.
+            'flavors' => $flavors
+                ->reject(fn ($flavor) => in_array((int) ($flavor['product_id'] ?? 0), $hidden, true))
+                ->values()
+                ->all(),
+            'family_products' => $flavors
+                ->map(fn ($flavor) => $flavor + ['hidden' => in_array((int) ($flavor['product_id'] ?? 0), $hidden, true)])
+                ->values()
+                ->all(),
+            'hidden_product_ids' => $hidden,
+            // Extras dentro de este extra: solo un nivel, los hijos no traen sus propios hijos.
+            'child_extra_ids' => $this->whenLoaded('children', fn () => $this->children->pluck('extra_id')->map(fn ($id) => (int) $id)->values()),
+            'extras' => $this->whenLoaded('children', fn () => ExtraResource::collection($this->children)),
             'title' => $this->title,
             'name' => $this->title, // Alias para compatibilidad con el frontend
             'description' => $this->description,

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\V1\ComboResource;
 use App\Models\Combo;
 use App\Services\XetuxCatalogueService;
+use App\Support\AdminTables;
 use App\Support\BranchScope;
 use App\Support\PublicStorageUrl;
 use Illuminate\Http\Request;
@@ -101,9 +102,13 @@ class ComboController extends Controller
         if ($branchId !== null && $combo->branch_id !== null && (int) $combo->branch_id !== $branchId) {
             abort(404);
         }
-        $combo->load(['branch', 'extras', 'includedGroups.products']);
+        $combo->load(array_merge(['branch', 'extras', 'includedGroups.products'], AdminTables::extraRelations('extras.')));
         $xetux->applyDisplayedComboPrices([$combo]);
-        $xetux->applyDisplayedPrices($combo->extras);
+        // Precio también para los extras que van dentro de cada extra del combo.
+        $xetux->applyDisplayedPrices($combo->extras->flatMap(fn ($extra) => array_merge(
+            [$extra],
+            $extra->relationLoaded('children') ? $extra->children->all() : []
+        ))->all());
         return new ComboResource($combo);
     }
 
