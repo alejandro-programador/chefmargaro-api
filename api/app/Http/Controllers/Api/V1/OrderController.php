@@ -10,6 +10,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Support\BranchScope;
 use App\Support\OrderStatus;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -153,7 +154,26 @@ class OrderController extends Controller
             }
         }
 
-        $order->update($data);
+        try {
+            $order->update($data);
+        } catch (QueryException $e) {
+            $sqlMessage = strtolower($e->getMessage());
+            if (
+                array_key_exists('order_status', $data)
+                && (
+                    str_contains($sqlMessage, 'order_status')
+                    || str_contains($sqlMessage, 'data truncated')
+                    || str_contains($sqlMessage, '1265')
+                    || str_contains($sqlMessage, '1366')
+                )
+            ) {
+                throw ValidationException::withMessages([
+                    'order_status' => 'No se pudo guardar el estado "'.($data['order_status'] ?? '').'". Ejecuta en MySQL: ALTER TABLE orders MODIFY order_status VARCHAR(50) NOT NULL DEFAULT \'pending\';',
+                ]);
+            }
+
+            throw $e;
+        }
 
         $order->load(['customer', 'orderItems.product', 'orderItems.combo', 'orderItems.extra', 'payments']);
 
