@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Support\PaymentMethods;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\StorePaymentRequest;
 use App\Http\Resources\Api\V1\PaymentResource;
@@ -127,7 +128,7 @@ class PaymentController extends Controller
 
         $validated = $request->validate([
             'proof_image' => ['required', 'image', 'max:5120'],
-            'payment_method' => ['required', 'string', Rule::in(['cash', 'bank_transfer', 'mobile_payment'])],
+            'payment_method' => ['required', 'string', Rule::in(PaymentMethods::all())],
             'payment_reference_number' => [
                 'nullable',
                 'string',

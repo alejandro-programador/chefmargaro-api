@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Support\PaymentMethods;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -74,7 +75,7 @@ class StoreCheckoutOrderRequest extends FormRequest
             'cart_lines.*.included_drink.xetux_item_id' => ['nullable', 'integer', 'min:1'],
             'cart_lines.*.sku' => ['nullable', 'string', 'max:80'],
             'cart_lines.*.topping' => ['nullable', 'string', 'max:120'],
-            'payment_method' => ['nullable', 'string', Rule::in(['cash', 'bank_transfer', 'mobile_payment'])],
+            'payment_method' => ['nullable', 'string', Rule::in(PaymentMethods::all())],
             'reference_number' => ['nullable', 'string', 'max:12'],
             'proof_image' => ['nullable', 'image', 'max:5120'],
             'proof_image_url' => ['nullable', 'string', 'max:2048', 'url'],
