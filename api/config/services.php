@@ -28,6 +28,12 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    'rayoflow' => [
+        'order_status_url' => env('RAYOFLOW_ORDER_STATUS_URL'),
+        'secret' => env('RAYOFLOW_ORDER_STATUS_SECRET'),
+        'company_email' => env('RAYOFLOW_COMPANY_EMAIL', 'user@chefmargaro.com'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
