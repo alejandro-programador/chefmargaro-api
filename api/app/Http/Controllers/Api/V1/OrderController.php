@@ -9,8 +9,11 @@ use App\Models\Customer;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Support\BranchScope;
+use App\Support\OrderStatus;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
@@ -120,8 +123,8 @@ class OrderController extends Controller
             'order_date' => ['sometimes', 'date'],
             'total_amount' => ['sometimes', 'numeric', 'min:0'],
             'payment_status' => ['sometimes', 'string', 'max:20'],
-            'delivery_type' => ['sometimes', 'string', 'max:20'],
-            'order_status' => ['sometimes', 'string', 'in:pending_payment,payment_verified,completed,cancelled'],
+            'delivery_type' => ['sometimes', 'string', 'in:delivery,pickup'],
+            'order_status' => ['sometimes', 'string', Rule::in(OrderStatus::all())],
         ]);
 
         $data = $request->only([
@@ -139,6 +142,17 @@ class OrderController extends Controller
                 $data['branch_id'] = $customer->branch_id;
             }
         }
+
+        $deliveryType = strtolower((string) ($data['delivery_type'] ?? $order->delivery_type ?? 'pickup'));
+        if (array_key_exists('order_status', $data) && $data['order_status'] !== null) {
+            $status = (string) $data['order_status'];
+            if (! OrderStatus::isAllowedFor($status, $deliveryType)) {
+                throw ValidationException::withMessages([
+                    'order_status' => 'El estado "'.$status.'" no es válido para pedidos de tipo "'.$deliveryType.'".',
+                ]);
+            }
+        }
+
         $order->update($data);
 
         $order->load(['customer', 'orderItems.product', 'orderItems.combo', 'orderItems.extra', 'payments']);

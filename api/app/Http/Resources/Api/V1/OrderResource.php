@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Api\V1;
 
+use App\Support\OrderStatus;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -33,6 +34,9 @@ class OrderResource extends JsonResource
             'customer_cedula' => $this->customer_cedula,
             'notes' => $this->notes,
             'order_status' => $this->order_status,
+            'order_status_admin_label' => OrderStatus::adminLabel($this->order_status, $this->delivery_type),
+            'order_status_customer_label' => OrderStatus::customerLabel($this->order_status, $this->delivery_type),
+            'order_status_options' => OrderStatus::adminOptionsFor((string) ($this->delivery_type ?? 'pickup')),
             'tracking_token' => $this->tracking_token,
             'xetux_order_id' => $this->xetux_order_id,
             'xetux_tracking_number' => $this->xetux_tracking_number,
