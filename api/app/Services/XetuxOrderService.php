@@ -68,9 +68,9 @@ class XetuxOrderService
             $phone = trim((string) ($order->customer_phone ?? ''));
         }
 
-        return [
+        return $this->blankNotes([
             'keyXpos' => (string) config('xetux.key_xpos'),
-            'keyXpedidos' => config('xetux.key_xpedidos'),
+            'keyXpedidos' => $this->keyXpedidos(),
             'xposOrderNumber' => (string) config('xetux.xpos_order_number', '1'),
             'orders' => [
                 [
@@ -81,7 +81,7 @@ class XetuxOrderService
                     'notes' => $notes !== '' ? $notes : 'Pedido ecommerce Chef Margaro',
                     'payformId' => (int) config('xetux.payform_id', 1),
                     'pickupTypeId' => $isPickup ? 2 : 1,
-                    'pickupTypeName' => $isPickup ? 'PickUp' : 'Delivery',
+                    'pickupTypeName' => $isPickup ? 'Pickup' : 'Delivery',
                     'createdAt' => $createdAt,
                     'client' => [
                         'id' => (int) ($customer->customer_id + 3000000),
@@ -108,7 +108,95 @@ class XetuxOrderService
             ],
             'ordersCount' => 1,
             'dateSynch' => (int) now()->format('YmdHis'),
-        ];
+        ]);
+    }
+
+    /**
+     * Xetux recibe la misma estructura, con cada notes vacío.
+     *
+     * @param  array<string, mixed>  $node
+     * @return array<string, mixed>
+     */
+    protected function blankNotes(array $node): array
+    {
+        if (array_key_exists('notes', $node)) {
+            $node['notes'] = '';
+        }
+        foreach ($node as $key => $value) {
+            if (is_array($value)) {
+                $node[$key] = $this->blankNotes($value);
+            }
+        }
+
+        return $node;
+    }
+
+    /**
+     * Lee XETUX_KEY_XPEDIDOS del .env en cada envío.
+     * La caché de config no se toca y no debe volver a imponer la clave anterior.
+     */
+    public function keyXpedidos(): string
+    {
+        $fromFile = $this->envFileValue('XETUX_KEY_XPEDIDOS');
+        if (is_string($fromFile) && $fromFile !== '') {
+            return $fromFile;
+        }
+
+        if (app()->environment('testing')) {
+            $fromConfig = config('xetux.key_xpedidos');
+
+            return is_string($fromConfig) ? $fromConfig : '';
+        }
+
+        throw new RuntimeException('XETUX_KEY_XPEDIDOS no está configurada en el servidor.');
+    }
+
+    public function envFileValue(string $name, ?string $path = null): ?string
+    {
+        $path ??= base_path('.env');
+        if (! is_readable($path)) {
+            return null;
+        }
+
+        $contents = file_get_contents($path);
+        if (! is_string($contents) || $contents === '') {
+            return null;
+        }
+
+        $contents = preg_replace('/^\xEF\xBB\xBF/', '', $contents) ?? $contents;
+        foreach (preg_split("/\r\n|\n|\r/", $contents) as $line) {
+            $line = trim($line);
+            if ($line === '' || str_starts_with($line, '#')) {
+                continue;
+            }
+            if (str_starts_with($line, 'export ')) {
+                $line = trim(substr($line, 7));
+            }
+            if (! str_contains($line, '=')) {
+                continue;
+            }
+            [$key, $value] = explode('=', $line, 2);
+            if (trim($key) !== $name) {
+                continue;
+            }
+
+            return $this->unquoteEnvValue(trim($value));
+        }
+
+        return null;
+    }
+
+    private function unquoteEnvValue(string $value): string
+    {
+        if ($value === '') {
+            return '';
+        }
+        $quote = $value[0];
+        if (($quote === '"' || $quote === "'") && str_ends_with($value, $quote) && strlen($value) >= 2) {
+            return substr($value, 1, -1);
+        }
+
+        return $value;
     }
 
     /**
@@ -198,7 +286,7 @@ class XetuxOrderService
                 'code' => (string) ($product['sku'] ?? ''),
                 'promo' => false,
             ],
-            'notes' => '',
+            'notes' => 'DELIVERY '.$amount,
             'quantity' => 1,
             'price' => round((float) ($product['priceNet'] ?? 0), 8),
         ];
@@ -294,7 +382,7 @@ class XetuxOrderService
             }
 
             foreach ($this->extraOrderLines($extraLine, $context) as $extraBody) {
-                $body[] = $extraBody;
+                $body[] = $this->ensureLineNotes($extraBody);
             }
         }
 
@@ -304,11 +392,18 @@ class XetuxOrderService
                 continue;
             }
             $product = $this->resolveCatalogProduct($xetuxProductId, (string) ($productLine['name'] ?? 'Producto'), $context);
-            $body[] = $this->nestedCatalogProduct(
+            $line = $this->nestedCatalogProduct(
                 $product,
                 (int) ($productLine['quantity'] ?? 1),
                 $this->netPriceInsteadOfTaxed((int) ($product['id'] ?? $xetuxProductId), (float) ($productLine['unit_price'] ?? 0))
             );
+            $orderedName = trim((string) ($productLine['name'] ?? ''));
+            $comboNotes = $this->combinacionesToNotes(is_array($productLine['combinaciones'] ?? null) ? $productLine['combinaciones'] : []);
+            $notes = trim($orderedName.' '.$comboNotes);
+            if ($notes !== '') {
+                $line['notes'] = $notes;
+            }
+            $body[] = $this->ensureLineNotes($line);
         }
 
         if ($body === []) {
@@ -676,8 +771,12 @@ class XetuxOrderService
 
         $gatewayId = (int) ($comboProduct['id'] ?? $xetuxProductId);
         $sendId = $this->posItemIdForCombo($comboProduct, $xetuxProductId);
+        $notes = $this->comboLineNotes($comboLine);
+        if (trim($notes) === '') {
+            $notes = trim((string) ($comboLine['name'] ?? $comboProduct['name'] ?? ''));
+        }
 
-        return [
+        return $this->ensureLineNotes([
             'id' => $sendId,
             'product' => [
                 'id' => $sendId,
@@ -685,11 +784,11 @@ class XetuxOrderService
                 'code' => (string) ($comboProduct['sku'] ?? ''),
                 'promo' => true,
             ],
-            'notes' => $this->comboLineNotes($comboLine),
+            'notes' => $notes,
             'quantity' => (int) ($comboLine['quantity'] ?? 1),
             'price' => $this->comboPriceForXetux($comboLine, $gatewayId),
             'products' => $nested,
-        ];
+        ]);
     }
 
     /**
@@ -1194,28 +1293,6 @@ class XetuxOrderService
     }
 
     /**
-     * El tipo de topping ya no lleva recargo.
-     *
-     * @param  array<string, mixed>  $comboLine
-     */
-    protected function toppingSurchargeGross(array $comboLine): float
-    {
-        return 0.0;
-    }
-
-    protected function toppingSurchargeNet(array $comboLine): float
-    {
-        $gross = $this->toppingSurchargeGross($comboLine);
-        if ($gross <= 0) {
-            return 0.0;
-        }
-
-        $rate = (float) config('xetux.catalog_price_tax_rate', 0.16);
-
-        return round($gross / (1 + $rate), 2);
-    }
-
-    /**
      * @param  array<int, array<string, mixed>>  $cartLines
      */
     protected function appendRollPreferenceNotes(string $notes, array $cartLines): string
@@ -1248,26 +1325,51 @@ class XetuxOrderService
      */
     protected function selectRollProduct(array $rollProducts, array $combination, array $context = []): ?array
     {
+        $rollSku = strtoupper(trim((string) ($combination['roll_sku'] ?? $combination['sku'] ?? '')));
+        $rollName = trim((string) ($combination['roll'] ?? ''));
+        $needle = $this->normalizeLabel($rollName);
+
+        // Prioridad: SKU del catálogo (evita id gateway desfasado, ej. 42 vs 40).
+        if ($rollSku !== '') {
+            foreach ($rollProducts as $product) {
+                if (strtoupper((string) ($product['sku'] ?? '')) === $rollSku) {
+                    return $product;
+                }
+            }
+            foreach ($context['productsById'] ?? [] as $product) {
+                if (is_array($product) && strtoupper((string) ($product['sku'] ?? '')) === $rollSku) {
+                    return $product;
+                }
+            }
+        }
+
         $rollId = (int) ($combination['roll_product_id'] ?? 0);
         if ($rollId > 0) {
             foreach ($rollProducts as $product) {
-                if ((int) ($product['id'] ?? 0) === $rollId) {
+                if ((int) ($product['id'] ?? 0) !== $rollId) {
+                    continue;
+                }
+                // Si el id no coincide con el nombre pedido, seguir buscando por nombre/SKU.
+                if ($needle === '' || $this->normalizeLabel((string) ($product['name'] ?? '')) === $needle
+                    || str_contains($this->normalizeLabel((string) ($product['name'] ?? '')), $needle)
+                    || str_contains($needle, $this->normalizeLabel((string) ($product['name'] ?? '')))) {
                     return $product;
                 }
             }
             $fromCatalog = $context['productsById'][$rollId] ?? null;
             if (is_array($fromCatalog)) {
-                return $fromCatalog;
+                $catalogName = $this->normalizeLabel((string) ($fromCatalog['name'] ?? ''));
+                if ($needle === '' || $catalogName === $needle || str_contains($catalogName, $needle) || str_contains($needle, $catalogName)) {
+                    return $fromCatalog;
+                }
             }
         }
 
-        $rollName = trim((string) ($combination['roll'] ?? ''));
         if ($rollName !== '') {
             $matched = $this->matchNamedProduct($rollProducts, $rollName);
             if ($matched) {
                 return $matched;
             }
-            $needle = $this->normalizeLabel($rollName);
             foreach ($context['productsById'] ?? [] as $product) {
                 if (! is_array($product)) {
                     continue;
@@ -1382,6 +1484,33 @@ class XetuxOrderService
             foreach ($sauces as $sauce) {
                 if ((int) ($sauce['id'] ?? 0) === 125) {
                     $sauce['name'] = 'FUJI';
+                    $sauce['description'] = 'FUJI';
+                    $sauce['sku'] = 'XPRO2607000141';
+
+                    return $sauce;
+                }
+            }
+
+            // Si la promo no trae 125, igual forzar FUJI (nunca café u otro id reutilizado).
+            return [
+                'id' => 125,
+                'name' => 'FUJI',
+                'description' => 'FUJI',
+                'sku' => 'XPRO2607000141',
+                'combo' => false,
+                'net_price' => 0,
+            ];
+        }
+
+        if ($this->normalizeLabel($name) === 'SOYA') {
+            foreach ($sauces as $sauce) {
+                $sku = strtoupper((string) ($sauce['sku'] ?? ''));
+                if ($sku === 'XPRO2607000137' || (int) ($sauce['id'] ?? 0) === 123) {
+                    $sauce['name'] = 'SOYA';
+                    $sauce['description'] = 'SOYA';
+                    if ($sku === '') {
+                        $sauce['sku'] = 'XPRO2607000137';
+                    }
 
                     return $sauce;
                 }
@@ -1449,21 +1578,61 @@ class XetuxOrderService
     protected function nestedCatalogProduct(array $product, int $quantity, float $price): array
     {
         $id = (int) ($product['id'] ?? 0);
+        $sku = (string) ($product['sku'] ?? '');
+        $productName = trim((string) ($product['name'] ?? 'Producto'));
         $description = trim((string) ($product['description'] ?? ''));
-        $name = $description !== '' ? $description : (string) ($product['name'] ?? 'Producto');
+        // Regla general: description del catálogo; si no, name.
+        $name = $description !== '' ? $description : ($productName !== '' ? $productName : 'Producto');
+        // FUJI: forzar nombre/código aunque el id 125 traiga description de café u otro ítem.
+        if ($this->normalizeLabel($productName) === 'FUJI' || strtoupper($sku) === 'XPRO2607000141') {
+            $name = 'FUJI';
+            $sku = 'XPRO2607000141';
+            if ($id <= 0) {
+                $id = 125;
+            }
+        }
 
         return [
             'id' => $id,
             'product' => [
                 'id' => $id,
                 'name' => $name,
-                'code' => (string) ($product['sku'] ?? ''),
+                'code' => $sku,
                 'promo' => (bool) ($product['combo'] ?? false),
             ],
             'notes' => '',
             'quantity' => max(1, $quantity),
             'price' => $price,
         ];
+    }
+
+    /**
+     * Xetux muestra notes en cocina. Si la línea no trae una indicación, usa el nombre pedido.
+     *
+     * @param  array<string, mixed>  $line
+     * @return array<string, mixed>
+     */
+    protected function ensureLineNotes(array $line): array
+    {
+        // Notas internas de cocina; blankNotes() las vacía en el JSON wire a Xetux.
+        $current = trim((string) ($line['notes'] ?? ''));
+        if ($current === '') {
+            $name = trim((string) ($line['product']['name'] ?? ''));
+            $quantity = max(1, (int) ($line['quantity'] ?? 1));
+            if ($name !== '') {
+                $line['notes'] = $quantity > 1 ? $name.' x'.$quantity : $name;
+            }
+        }
+
+        if (isset($line['products']) && is_array($line['products'])) {
+            foreach ($line['products'] as $index => $child) {
+                if (is_array($child)) {
+                    $line['products'][$index] = $this->ensureLineNotes($child);
+                }
+            }
+        }
+
+        return $line;
     }
 
     /**
@@ -1779,6 +1948,8 @@ class XetuxOrderService
                     $line = $this->applyDrinkFamilyLine($line, $extra);
                 } elseif ($extra && $extra->isWasabiGingerPack()) {
                     $line = $this->applyWasabiGingerLine($line, $extra);
+                } elseif ($extra && $extra->isCeviche()) {
+                    $line = $this->applyCevicheLine($line, $extra);
                 } elseif ($extra) {
                     $line['xetux_product_id'] = $extra->xetux_product_id;
                     $line['xetux_item_id'] = $extra->xetux_item_id;
@@ -1832,7 +2003,8 @@ class XetuxOrderService
             $payload['orders'][0]['trackingShort'] = $order->xetux_tracking_number;
         }
 
-        return $payload;
+        // Garantiza notes vacíos aunque se muten ids/tracking después de buildPayload.
+        return $this->blankNotes($payload);
     }
 
     /**
@@ -1892,7 +2064,22 @@ class XetuxOrderService
                     $extraLine['xetux_product_id'] = $extra?->xetux_product_id;
                     $extraLine['xetux_item_id'] = $extra?->xetux_item_id;
                 }
+                $modifier = $this->storedModifier($item->combinaciones);
+                if ($modifier !== []) {
+                    $extraLine['modifier'] = $modifier;
+                    $extraLine['name'] = trim(($extra?->title ?? 'Ceviche').' — '.$modifier['name']);
+                    $extraLine['unit_price'] = (float) ($extra?->price_eur ?? 0);
+                }
                 $lines[] = $extraLine;
+                continue;
+            }
+
+            $snapshot = $this->storedWhatsappItem($item->combinaciones);
+            if ($snapshot) {
+                $linked = $this->cartLineFromWhatsappSnapshot($snapshot, (int) $item->quantity);
+                if ($linked !== []) {
+                    $lines[] = $linked;
+                }
                 continue;
             }
 
@@ -1968,6 +2155,146 @@ class XetuxOrderService
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    protected function storedWhatsappItem(mixed $stored): array
+    {
+        if (! is_array($stored) || $stored === []) {
+            return [];
+        }
+        $isRow = isset($stored['kind']) || isset($stored['product_name']);
+        $rows = $isRow ? [$stored] : array_values($stored);
+        foreach ($rows as $row) {
+            if (is_array($row) && (string) ($row['kind'] ?? '') === 'whatsapp_item') {
+                return $row;
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * Reconstruye una línea de carrito desde un snapshot de WhatsApp.
+     * Si el Xetux ID coincide con un combo/extra local, el preview arma el JSON completo.
+     *
+     * @param  array<string, mixed>  $snapshot
+     * @return array<string, mixed>
+     */
+    protected function cartLineFromWhatsappSnapshot(array $snapshot, int $quantity): array
+    {
+        $xetuxId = (int) ($snapshot['xetux_product_id'] ?? 0);
+        $xetuxItemId = (int) ($snapshot['xetux_item_id'] ?? 0);
+        $combinaciones = is_array($snapshot['combinaciones'] ?? null) ? $snapshot['combinaciones'] : [];
+        $sauces = is_array($snapshot['included_sauces'] ?? null) ? $snapshot['included_sauces'] : [];
+        $drink = is_array($snapshot['included_drink'] ?? null) ? $snapshot['included_drink'] : null;
+        if ($drink === null && trim((string) ($snapshot['bebida'] ?? '')) !== '') {
+            $drink = [
+                'product_name' => (string) $snapshot['bebida'],
+                'quantity' => 1,
+            ];
+        }
+        if ($sauces === [] && $combinaciones !== []) {
+            [$combinaciones, $sauces, $drinkFromRows] = $this->splitStoredCombinaciones($combinaciones);
+            if ($drink === null) {
+                $drink = $drinkFromRows;
+            }
+        }
+
+        $combo = $this->findComboByXetuxIds($xetuxId, $xetuxItemId);
+        if ($combo) {
+            $line = [
+                'type' => 'combo',
+                'combo_id' => (int) $combo->combo_id,
+                'name' => $combo->name ?: (string) ($snapshot['product_name'] ?? 'Combo'),
+                'quantity' => max(1, $quantity),
+                'unit_price' => (float) ($snapshot['unit_price'] ?? $combo->price_eur ?? 0),
+                'xetux_product_id' => (int) ($combo->xetux_product_id ?: $xetuxId),
+                'xetux_item_id' => (int) ($combo->xetux_item_id ?: $xetuxItemId) ?: null,
+                'combinaciones' => $combinaciones,
+                'included_sauces' => $sauces,
+                'included_drink' => $drink,
+            ];
+            if (! empty($snapshot['topping'])) {
+                $line['topping'] = (string) $snapshot['topping'];
+            }
+
+            return $line;
+        }
+
+        $extra = $this->findExtraByXetuxIds($xetuxId, $xetuxItemId);
+        if ($extra) {
+            return [
+                'type' => 'extra',
+                'extra_id' => (int) $extra->extra_id,
+                'name' => (string) ($snapshot['product_name'] ?? $extra->title ?? 'Extra'),
+                'quantity' => max(1, $quantity),
+                'unit_price' => (float) ($snapshot['unit_price'] ?? $extra->price_eur ?? 0),
+                'xetux_product_id' => (int) ($extra->xetux_product_id ?: $xetuxId),
+                'xetux_item_id' => (int) ($extra->xetux_item_id ?: $xetuxItemId) ?: null,
+            ];
+        }
+
+        if ($xetuxId <= 0 && $xetuxItemId <= 0) {
+            return [];
+        }
+
+        $line = [
+            'type' => 'product',
+            'name' => (string) ($snapshot['product_name'] ?? 'Producto'),
+            'quantity' => max(1, $quantity),
+            'unit_price' => (float) ($snapshot['unit_price'] ?? 0),
+            'xetux_product_id' => $xetuxId > 0 ? $xetuxId : $xetuxItemId,
+            'xetux_item_id' => $xetuxItemId > 0 ? $xetuxItemId : null,
+            'combinaciones' => $combinaciones,
+        ];
+        if ($sauces !== []) {
+            $line['included_sauces'] = $sauces;
+        }
+        if ($drink !== null) {
+            $line['included_drink'] = $drink;
+        }
+        if (! empty($snapshot['topping'])) {
+            $line['topping'] = (string) $snapshot['topping'];
+        }
+
+        return $line;
+    }
+
+    protected function findComboByXetuxIds(int $xetuxId, int $xetuxItemId = 0): ?Combo
+    {
+        if ($xetuxId > 0) {
+            $combo = Combo::query()->where('xetux_product_id', $xetuxId)->first()
+                ?? Combo::query()->where('xetux_item_id', $xetuxId)->first();
+            if ($combo) {
+                return $combo;
+            }
+        }
+        if ($xetuxItemId > 0 && $xetuxItemId !== $xetuxId) {
+            return Combo::query()->where('xetux_product_id', $xetuxItemId)->first()
+                ?? Combo::query()->where('xetux_item_id', $xetuxItemId)->first();
+        }
+
+        return null;
+    }
+
+    protected function findExtraByXetuxIds(int $xetuxId, int $xetuxItemId = 0): ?Extra
+    {
+        if ($xetuxId > 0) {
+            $extra = Extra::query()->where('xetux_product_id', $xetuxId)->first()
+                ?? Extra::query()->where('xetux_item_id', $xetuxId)->first();
+            if ($extra) {
+                return $extra;
+            }
+        }
+        if ($xetuxItemId > 0 && $xetuxItemId !== $xetuxId) {
+            return Extra::query()->where('xetux_product_id', $xetuxItemId)->first()
+                ?? Extra::query()->where('xetux_item_id', $xetuxItemId)->first();
+        }
+
+        return null;
+    }
+
+    /**
      * @return array{product_name?: string, xetux_product_id?: int|null, xetux_item_id?: int|null, unit_price?: float|null}
      */
     protected function storedExtraFlavor(mixed $stored): array
@@ -1989,6 +2316,85 @@ class XetuxOrderService
                 'xetux_product_id' => (int) ($row['xetux_product_id'] ?? 0) ?: null,
                 'xetux_item_id' => (int) ($row['xetux_item_id'] ?? 0) ?: null,
                 'unit_price' => array_key_exists('unit_price', $row) ? (float) $row['unit_price'] : null,
+            ];
+        }
+
+        return [];
+    }
+
+    /**
+     * @param  array<string, mixed>  $line
+     * @return array<string, mixed>
+     */
+    protected function applyCevicheLine(array $line, Extra $extra): array
+    {
+        $chosen = $this->cevicheModifier($line['modifier'] ?? null);
+        $title = (string) ($extra->title ?: 'Ceviche');
+        if ($chosen === null) {
+            throw new RuntimeException('El extra «'.$title.'» necesita con mango o con aguacate.');
+        }
+
+        $line['modifier'] = [
+            'kind' => 'modifier',
+            'id' => (int) $chosen['id'],
+            'name' => (string) $chosen['name'],
+            'sku' => (string) $chosen['sku'],
+        ];
+        $line['xetux_sku'] = (string) config('xetux.ceviche_sku', 'XPRO2609000161');
+        $line['name'] = trim($title.' — '.$chosen['name']);
+
+        return $line;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    protected function cevicheModifier(mixed $modifier): ?array
+    {
+        if (! is_array($modifier)) {
+            return null;
+        }
+        $wantedSku = strtoupper(trim((string) ($modifier['sku'] ?? '')));
+        $wantedName = $this->normalizeLabel((string) ($modifier['name'] ?? $modifier['product_name'] ?? ''));
+        foreach (config('xetux.ceviche_modifiers', []) as $option) {
+            if (! is_array($option)) {
+                continue;
+            }
+            $sku = strtoupper(trim((string) ($option['sku'] ?? '')));
+            $name = $this->normalizeLabel((string) ($option['name'] ?? ''));
+            if (($wantedSku !== '' && $sku === $wantedSku) || ($wantedName !== '' && $name === $wantedName)) {
+                return $option;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function storedModifier(mixed $stored): array
+    {
+        if (! is_array($stored) || $stored === []) {
+            return [];
+        }
+
+        $isRow = isset($stored['kind']) || isset($stored['sku']);
+        $rows = $isRow ? [$stored] : array_values($stored);
+        foreach ($rows as $row) {
+            if (! is_array($row) || (string) ($row['kind'] ?? '') !== 'modifier') {
+                continue;
+            }
+            $option = $this->cevicheModifier($row);
+            if ($option === null) {
+                continue;
+            }
+
+            return [
+                'kind' => 'modifier',
+                'id' => (int) ($option['id'] ?? 0),
+                'name' => (string) ($option['name'] ?? ''),
+                'sku' => (string) ($option['sku'] ?? ''),
             ];
         }
 
@@ -2073,28 +2479,63 @@ class XetuxOrderService
     {
         $pieces = $extraLine['accompaniments'] ?? null;
         if (is_array($pieces) && $this->accompanimentPieces($pieces) !== []) {
-            return $this->wasabiGingerOrderLines($extraLine, $context);
-        }
-
-        $xetuxProductId = (int) ($extraLine['xetux_product_id'] ?? 0);
-        if ($xetuxProductId <= 0) {
-            if ($nestedInCombo) {
-                return [];
-            }
-            throw new RuntimeException(
-                'El extra «'.($extraLine['name'] ?? '').'» no tiene producto Xetux vinculado.'
+            return array_map(
+                fn (array $line) => $this->ensureLineNotes($line),
+                $this->wasabiGingerOrderLines($extraLine, $context)
             );
         }
 
-        $product = $this->resolveCatalogProduct($xetuxProductId, (string) ($extraLine['name'] ?? 'Extra'), $context);
+        $sku = trim((string) ($extraLine['xetux_sku'] ?? ''));
+        $product = $sku !== '' ? $this->catalogProductBySku($sku, $context) : null;
+        $xetuxProductId = (int) ($extraLine['xetux_product_id'] ?? 0);
+        if (! is_array($product)) {
+            if ($xetuxProductId <= 0 && $sku === '') {
+                if ($nestedInCombo) {
+                    return [];
+                }
+                throw new RuntimeException(
+                    'El extra «'.($extraLine['name'] ?? '').'» no tiene producto Xetux vinculado.'
+                );
+            }
+            $product = $sku !== ''
+                ? [
+                    'id' => $xetuxProductId,
+                    'name' => (string) ($extraLine['name'] ?? 'Extra'),
+                    'sku' => $sku,
+                    'combo' => false,
+                ]
+                : $this->resolveCatalogProduct($xetuxProductId, (string) ($extraLine['name'] ?? 'Extra'), $context);
+        }
+        if ($sku !== '') {
+            $product['sku'] = $sku;
+        }
+        $line = $this->nestedCatalogProduct(
+            $product,
+            (int) ($extraLine['quantity'] ?? 1),
+            $this->netPriceInsteadOfTaxed((int) ($product['id'] ?? $xetuxProductId), (float) ($extraLine['unit_price'] ?? 0))
+        );
+        $modifier = $this->cevicheModifier($extraLine['modifier'] ?? null);
+        if ($modifier !== null) {
+            $additional = $this->modifierAdditional((string) $modifier['name'], $context) ?? [
+                'id' => (int) $modifier['id'],
+                'name' => (string) $modifier['name'],
+                'code' => (string) $modifier['sku'],
+                'quantity' => 1,
+                'price' => 0,
+                'taxValue' => 0,
+                'categoryId' => 0,
+                'categoryName' => '',
+            ];
+            $additional['code'] = (string) ($additional['code'] ?: $modifier['sku']);
+            $line['additionals'] = [$additional];
+        }
+        $orderedName = trim((string) ($extraLine['name'] ?? ''));
+        $quantity = max(1, (int) ($extraLine['quantity'] ?? 1));
+        if ($orderedName !== '') {
+            $line['notes'] = $quantity > 1 ? $orderedName.' x'.$quantity : $orderedName;
+        }
 
-        return [
-            $this->nestedCatalogProduct(
-                $product,
-                (int) ($extraLine['quantity'] ?? 1),
-                $this->netPriceInsteadOfTaxed((int) ($product['id'] ?? $xetuxProductId), (float) ($extraLine['unit_price'] ?? 0))
-            ),
-        ];
+        return [$this->ensureLineNotes($line)];
     }
 
     /**
@@ -2229,9 +2670,10 @@ class XetuxOrderService
                 (string) ($extra['product_name'] ?? 'Extra'),
                 $context
             );
-            if ((int) ($product['id'] ?? 0) > 0) {
-                $pending[] = $product;
+            if ((int) ($product['id'] ?? 0) <= 0 || ! $this->includedExtraMatchesCatalog($extra, $product)) {
+                continue;
             }
+            $pending[] = $product;
         }
 
         $comboQty = max(1, (int) ($comboLine['quantity'] ?? 1));
@@ -2268,6 +2710,33 @@ class XetuxOrderService
         }
 
         return $rows;
+    }
+
+    /**
+     * Xetux reutiliza los ids. Si el producto actual del catálogo ya no es el que
+     * se guardó en el combo, no se envía.
+     *
+     * @param  array<string, mixed>  $extra
+     * @param  array<string, mixed>  $product
+     */
+    protected function includedExtraMatchesCatalog(array $extra, array $product): bool
+    {
+        $stored = $this->normalizeLabel((string) ($extra['product_name'] ?? ''));
+        if ($stored === '') {
+            return true;
+        }
+
+        foreach (['name', 'description'] as $field) {
+            $label = $this->normalizeLabel((string) ($product[$field] ?? ''));
+            if ($label === '') {
+                continue;
+            }
+            if ($label === $stored || str_contains($label, $stored) || str_contains($stored, $label)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -2453,34 +2922,17 @@ class XetuxOrderService
     }
 
     /**
-     * Precio del combo para Xetux: priceNet más el recargo de topping, sin IVA.
+     * A Xetux va el priceNet del catálogo. Ellos suman el IVA y muestran el precio del panel.
+     * No usa el price_eur guardado, porque ese monto ya incluye el IVA.
      *
      * @param  array<string, mixed>  $comboLine
      */
     protected function comboPriceForXetux(array $comboLine, int $productId): float
     {
         $unitPrice = round((float) ($comboLine['unit_price'] ?? 0), 2);
-        $surcharge = $this->toppingSurchargeNet($comboLine);
-        $grossSurcharge = $this->toppingSurchargeGross($comboLine);
         $net = $this->catalogNetPrice($productId);
-        if ($net === null || $net <= 0) {
-            return $unitPrice;
-        }
-
-        $withSurcharge = round($net + $surcharge, 8);
-        $sale = null;
-        try {
-            $sale = $this->catalogue->salePriceForProductId($productId);
-        } catch (RuntimeException) {
-            $sale = null;
-        }
-
-        $webTotal = $sale !== null ? round($sale + $grossSurcharge, 2) : null;
-        if ($webTotal !== null && abs($unitPrice - $webTotal) <= 0.05) {
-            return $withSurcharge;
-        }
-        if (abs($unitPrice - $withSurcharge) <= 0.05 || abs($unitPrice - $net) <= 0.05) {
-            return $withSurcharge;
+        if ($net !== null && $net > 0) {
+            return round($net, 8);
         }
 
         return $unitPrice;

@@ -57,11 +57,7 @@ class XetuxCatalogueService
             return round((float) $net, 8);
         }
 
-        $secondary = $product['priceNetSecondary'] ?? null;
-        if ($secondary !== null && $secondary !== '' && (float) $secondary > 0) {
-            return round((float) $secondary, 2);
-        }
-
+        // No usar priceNetSecondary: suele ser Bs u otra moneda (ej. 6119) y no va a Xetux.
         $withTax = $product['productSalePriceBaseWithTax'] ?? null;
         if ($withTax !== null && $withTax !== '' && (float) $withTax > 0) {
             $rate = (float) config('xetux.catalog_price_tax_rate', 0.16);
@@ -520,7 +516,9 @@ class XetuxCatalogueService
                 []
             ),
             fn (array $product) => ! str_contains(
-                $this->normalizeIncludedLabel((string) ($product['product_name'] ?? '')),
+                $this->normalizeIncludedLabel(trim(
+                    (string) ($product['product_name'] ?? '').' '.(string) ($product['product_description'] ?? '')
+                )),
                 'TOPPING'
             )
         ));
@@ -564,9 +562,16 @@ class XetuxCatalogueService
         $allowed = array_values(array_unique(array_merge($sauceFamilies, $drinkFamilies, $extraFamilies)));
 
         $product = collect($catalogue['productList'] ?? [])
-            ->first(function ($p) use ($xetuxProductId, $allowed) {
-                return (int) ($p['productId'] ?? 0) === $xetuxProductId
-                    && in_array((int) ($p['familyId'] ?? 0), $allowed, true);
+            ->first(function ($p) use ($xetuxProductId, $allowed, $drinkFamilies) {
+                if ((int) ($p['productId'] ?? 0) !== $xetuxProductId) {
+                    return false;
+                }
+                if (in_array((int) ($p['familyId'] ?? 0), $allowed, true)) {
+                    return true;
+                }
+                $skuFamily = $this->drinkFamilyIdForSku((string) ($p['itemCode'] ?? $p['sku'] ?? ''));
+
+                return $skuFamily !== null && in_array($skuFamily, $drinkFamilies, true);
             });
 
         if (! $product) {
@@ -574,12 +579,13 @@ class XetuxCatalogueService
         }
 
         $familyId = (int) ($product['familyId'] ?? 0);
+        $skuFamily = $this->drinkFamilyIdForSku((string) ($product['itemCode'] ?? $product['sku'] ?? ''));
         $label = $this->normalizeIncludedLabel(trim(
             (string) ($product['productDescription'] ?? '').' '.(string) ($product['productName'] ?? '')
         ));
         if (in_array($familyId, $sauceFamilies, true)) {
             $type = 'sauce';
-        } elseif (in_array($familyId, $drinkFamilies, true)) {
+        } elseif (in_array($familyId, $drinkFamilies, true) || ($skuFamily !== null && in_array($skuFamily, $drinkFamilies, true))) {
             $type = 'drink';
         } elseif (in_array($familyId, $extraFamilies, true) && ! str_contains($label, 'TOPPING')) {
             $type = 'extra';
@@ -639,7 +645,9 @@ class XetuxCatalogueService
                     'product_id' => $productId,
                     'item_id' => (int) ($product['itemId'] ?? 0),
                     'item_code' => $product['itemCode'] ?? null,
-                    'product_name' => $description !== '' ? $description : $name,
+                    // El nombre del catálogo distingue el producto. La descripción se repite
+                    // entre varios (por ejemplo "EXTRA DE SALSAS").
+                    'product_name' => $name !== '' ? $name : $description,
                     'product_description' => $product['productDescription'] ?? null,
                     'family_id' => $familyId,
                     'family_name' => is_array($family) ? ($family['familyName'] ?? null) : null,
@@ -766,16 +774,43 @@ class XetuxCatalogueService
         return array_values(array_unique($ids));
     }
 
+    protected function drinkFamilyIdForSku(string $sku): ?int
+    {
+        $sku = strtoupper(trim($sku));
+        if ($sku === '') {
+            return null;
+        }
+
+        foreach (config('xetux.drink_family_skus', []) as $familyId => $skus) {
+            $known = array_map(fn ($item) => strtoupper(trim((string) $item)), (array) $skus);
+            if (in_array($sku, $known, true)) {
+                return $this->canonicalDrinkFamilyId((int) $familyId);
+            }
+        }
+
+        return null;
+    }
+
     /**
      * @param  array<string, mixed>  $product
      */
     protected function belongsToDrinkFamily(array $product, int $familyId): bool
     {
+        $skuFamily = $this->drinkFamilyIdForSku((string) ($product['itemCode'] ?? $product['sku'] ?? ''));
+        if ($skuFamily !== null) {
+            return $familyId === $skuFamily;
+        }
+
         $productFamily = (int) ($product['familyId'] ?? 0);
         $moves = config('xetux.one_liter_products_in_family', []);
         $name = (string) ($product['productName'] ?? '');
         if ($this->isOneLiterSodaName($name) && isset($moves[$productFamily])) {
             return $familyId === (int) $moves[$productFamily];
+        }
+
+        $aliases = config('xetux.drink_family_aliases', []);
+        if ((int) ($aliases[$productFamily] ?? 0) === $familyId) {
+            return true;
         }
 
         return $productFamily === $familyId;
