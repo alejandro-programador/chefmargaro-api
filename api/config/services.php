@@ -38,6 +38,19 @@ return [
         'company_email' => env('RAYOFLOW_COMPANY_EMAIL', 'user@chefmargaro.com'),
     ],
 
+    /*
+    | Misma RTDB que theweb (notifyNewPayment) y theadmin (/payments).
+    | auth_token solo si las reglas de Firebase lo exigen.
+    */
+    'firebase' => [
+        'enabled' => filter_var(env('FIREBASE_RTDB_ENABLED', true), FILTER_VALIDATE_BOOL),
+        'database_url' => env(
+            'FIREBASE_DATABASE_URL',
+            'https://chef-margaro-e-c-default-rtdb.firebaseio.com'
+        ),
+        'auth_token' => env('FIREBASE_DATABASE_AUTH'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
