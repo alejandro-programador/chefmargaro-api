@@ -9,8 +9,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Avisa a Rayoflow cuando cambia el estado de un pedido, para que el chatbot
- * le escriba al cliente por WhatsApp. Si Rayoflow falla, solo queda en el log.
+ * Avisa a Rayoflow cuando cambia el estado de un pedido (WhatsApp al cliente
+ * + CRM del verificador) y cuando un pago queda aprobado (pickup o delivery).
  */
 class RayoflowNotifier
 {
@@ -59,61 +59,138 @@ class RayoflowNotifier
         self::notify($order, self::PAYMENT_REJECTED, $payment->payment_id);
     }
 
-    private static function notify(Order $order, string $status, $paymentId = null): void
+    /**
+     * Registra el pedido aprobado (pickup o delivery) en el CRM del verificador.
+     */
+    public static function paymentApproved(Order $order, Payment $payment, ?string $tracking = null): void
     {
-        $url = (string) config('services.rayoflow.order_status_url');
-        $secret = (string) config('services.rayoflow.secret');
+        $url = trim((string) config('services.rayoflow.delivery_approved_url'));
+        $secret = trim((string) config('services.rayoflow.secret'));
         if ($url === '' || $secret === '') {
             return;
         }
 
-        $phone = trim((string) $order->customer_phone);
+        $order->loadMissing(['customer', 'branch', 'orderItems.product', 'orderItems.combo', 'orderItems.extra']);
+        $payload = self::crmPayload($order, $payment, $tracking, 'aprobado');
+
+        self::dispatch($url, $secret, $payload, 'pago aprobado');
+    }
+
+    private static function notify(Order $order, string $status, $paymentId = null): void
+    {
+        $url = trim((string) config('services.rayoflow.order_status_url'));
+        $secret = trim((string) config('services.rayoflow.secret'));
+        if ($url === '' || $secret === '') {
+            return;
+        }
+
+        $phone = trim((string) ($order->customer_phone ?: ($order->customer?->phone ?? '')));
         if ($phone === '') {
             Log::info('Rayoflow: pedido sin teléfono, no se avisa el estado', ['order_id' => $order->order_id, 'status' => $status]);
 
             return;
         }
 
-        $payload = [
-            'company_email' => (string) config('services.rayoflow.company_email'),
-            'order_id' => $order->order_id,
-            'order_status' => $status,
-            'delivery_type' => $order->delivery_type,
-            'customer_label' => self::customerText($status, $order->delivery_type),
-            'phone' => $phone,
-            'xetux_tracking_number' => $order->xetux_tracking_number,
-            'branch_name' => $order->branch?->name,
-            'payment_id' => $paymentId,
-            'tracking_link' => $order->tracking_token
-                ? rtrim((string) config('app.frontend_url', 'http://localhost:3000'), '/').'/order-tracking/'.$order->tracking_token
-                : null,
-            'changed_at' => now()->toIso8601String(),
-        ];
+        $order->loadMissing(['customer', 'branch', 'orderItems.product', 'orderItems.combo', 'orderItems.extra']);
+        $payment = null;
+        if ($paymentId) {
+            $payment = Payment::query()->find($paymentId);
+        }
+        if (! $payment) {
+            $payment = $order->payments()->latest('payment_id')->first();
+        }
 
-        $send = function () use ($url, $secret, $payload) {
+        $payload = self::crmPayload($order, $payment, $order->xetux_tracking_number, $status);
+        $payload['order_id'] = $order->order_id;
+        $payload['order_status'] = $status;
+        $payload['customer_label'] = self::customerText($status, $order->delivery_type);
+        $payload['phone'] = $phone;
+        $payload['xetux_tracking_number'] = $order->xetux_tracking_number;
+        $payload['payment_id'] = $paymentId ?: ($payment?->payment_id);
+        $payload['tracking_link'] = $order->tracking_token
+            ? rtrim((string) config('app.frontend_url', 'http://localhost:3000'), '/').'/order-tracking/'.$order->tracking_token
+            : null;
+        $payload['changed_at'] = now()->toIso8601String();
+
+        self::dispatch($url, $secret, $payload, 'estado');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function crmPayload(Order $order, ?Payment $payment, ?string $tracking, string $status): array
+    {
+        $deliveryType = strtolower((string) ($order->delivery_type ?? ''));
+        if ($deliveryType !== 'delivery' && $deliveryType !== 'pickup') {
+            $deliveryType = $deliveryType ?: 'pickup';
+        }
+
+        $lines = $order->orderItems
+            ->map(function ($item) {
+                $name = $item->product?->name
+                    ?? $item->combo?->name
+                    ?? $item->extra?->name
+                    ?? 'Item';
+
+                return trim($name.' x'.(int) ($item->quantity ?? 1));
+            })
+            ->filter()
+            ->values()
+            ->all();
+
+        $address = collect([
+            $order->notes,
+            $order->customer?->address ?? null,
+        ])->filter()->implode('. ');
+
+        return [
+            'company_email' => (string) config('services.rayoflow.company_email', 'user@chefmargaro.com'),
+            'external_order_id' => (string) $order->order_id,
+            'order_id' => (string) $order->order_id,
+            'payment_id' => $payment ? (string) $payment->payment_id : null,
+            'branch_name' => $order->branch?->name,
+            'sede' => $order->branch?->name,
+            'fulfillment' => $deliveryType,
+            'delivery_type' => $deliveryType,
+            'customer_name' => $order->customer?->name,
+            'phone' => $order->customer_phone ?: ($order->customer?->phone ?? null),
+            'amount' => (string) $order->total_amount,
+            'detail' => implode(', ', $lines),
+            'delivery_address' => $address,
+            'xetux_tracking' => $tracking ?: $order->xetux_tracking_number,
+            'status' => $status,
+            'order_status' => $status,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private static function dispatch(string $url, string $secret, array $payload, string $label): void
+    {
+        $send = function () use ($url, $secret, $payload, $label) {
             try {
-                $response = Http::timeout(8)
+                $response = Http::timeout(12)
                     ->acceptJson()
                     ->withHeaders(['X-Rayoflow-Secret' => $secret])
                     ->post($url, $payload);
 
-                if ($response->failed() || $response->json('sent') === false) {
-                    Log::warning('Rayoflow no avisó el estado del pedido', [
-                        'order_id' => $payload['order_id'],
-                        'status' => $payload['order_status'],
+                if ($response->failed()) {
+                    Log::warning('Rayoflow no procesó el aviso de '.$label, [
+                        'order_id' => $payload['order_id'] ?? $payload['external_order_id'] ?? null,
+                        'status' => $payload['order_status'] ?? $payload['status'] ?? null,
                         'http' => $response->status(),
                         'body' => mb_substr($response->body(), 0, 500),
                     ]);
                 }
             } catch (\Throwable $e) {
-                Log::warning('No se pudo conectar con Rayoflow para avisar el estado', [
-                    'order_id' => $payload['order_id'],
+                Log::warning('No se pudo conectar con Rayoflow ('.$label.')', [
+                    'order_id' => $payload['order_id'] ?? $payload['external_order_id'] ?? null,
                     'error' => $e->getMessage(),
                 ]);
             }
         };
 
-        // Se envía después de responderle al panel, para que el cambio de estado no espere a WhatsApp.
         if (app()->runningInConsole()) {
             $send();
         } else {

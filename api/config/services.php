@@ -29,8 +29,12 @@ return [
     ],
 
     'rayoflow' => [
-        'order_status_url' => env('RAYOFLOW_ORDER_STATUS_URL'),
-        'secret' => env('RAYOFLOW_ORDER_STATUS_SECRET'),
+        'order_status_url' => env('RAYOFLOW_ORDER_STATUS_URL', 'https://rayoflow.app/api/platform/chef/order-status'),
+        'delivery_approved_url' => env(
+            'RAYOFLOW_WEBHOOK_URL',
+            'https://rayoflow.app/api/platform/chef/delivery-approved'
+        ),
+        'secret' => env('RAYOFLOW_ORDER_STATUS_SECRET') ?: env('RAYOFLOW_DELIVERY_SECRET'),
         'company_email' => env('RAYOFLOW_COMPANY_EMAIL', 'user@chefmargaro.com'),
     ],
 

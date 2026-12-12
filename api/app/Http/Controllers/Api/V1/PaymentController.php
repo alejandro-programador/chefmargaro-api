@@ -349,7 +349,20 @@ class PaymentController extends Controller
 
         $xetux = $this->xetuxPayloadForApprovedPayment($payment, $xetuxOrders);
         $payment->refresh();
-        $payment->load(['order.customer', 'order.branch', 'branch', 'verifications']);
+        $payment->load(['order.customer', 'order.branch', 'order.orderItems.product', 'order.orderItems.combo', 'order.orderItems.extra', 'branch', 'verifications']);
+
+        $approving = $previousStatus !== 'completed' && $payment->payment_status === 'completed';
+        if ($approving && $payment->order) {
+            try {
+                \App\Services\RayoflowNotifier::paymentApproved(
+                    $payment->order,
+                    $payment,
+                    $xetux['tracking'] ?? $payment->order->xetux_tracking_number
+                );
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
 
         return response()->json([
             'message' => 'Payment updated successfully',
