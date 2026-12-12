@@ -88,7 +88,7 @@ class XetuxIncludedSelectionsTest extends TestCase
         $this->assertArrayNotHasKey('additionals', $line['products'][1]);
     }
 
-    public function test_fuji_sauce_uses_combo_promotion_id_125(): void
+    public function test_fuji_sauce_is_matched_by_sku_in_combo_promotion(): void
     {
         $service = new XetuxOrderService(new XetuxCatalogueService);
         $soya = ['id' => 123, 'name' => 'SOYA', 'sku' => 'XPRO2607000137', 'combo' => false];
@@ -123,6 +123,45 @@ class XetuxIncludedSelectionsTest extends TestCase
         $this->assertSame(125, $line['products'][0]['id']);
         $this->assertSame('FUJI', $line['products'][0]['product']['name']);
         $this->assertSame('XPRO2607000141', $line['products'][0]['product']['code']);
+    }
+
+    public function test_sauces_with_old_ids_use_the_catalogue_sku_and_missing_groups_do_not_fail(): void
+    {
+        $service = new XetuxOrderService(new XetuxCatalogueService);
+
+        $line = $service->mapComboBodyLine([
+            'xetux_product_id' => 48,
+            'name' => 'Pequeñin 10 Rolls',
+            'quantity' => 1,
+            'unit_price' => 7,
+            'combinaciones' => [],
+            'included_sauces' => [
+                ['product_name' => 'SOYA', 'quantity' => 1, 'xetux_product_id' => 123],
+                ['product_name' => 'ANGUILA', 'quantity' => 1, 'xetux_product_id' => 124],
+                ['product_name' => 'FUJI', 'quantity' => 1, 'xetux_product_id' => 125],
+            ],
+            'included_drink' => ['product_name' => 'PEPSI 1.5L', 'quantity' => 1, 'xetux_product_id' => 8],
+        ], [], [
+            'productsById' => [
+                48 => ['id' => 48, 'name' => 'COMBO PEQUENIN 10 ROLSS', 'sku' => 'XPROM2509000004', 'combo' => true],
+                8 => ['id' => 8, 'name' => 'PEPSI 1.5L', 'sku' => 'XPROD200008', 'combo' => false],
+                123 => ['id' => 123, 'name' => 'FANTA NARANJA 1L', 'sku' => 'XPBOD2605000030', 'combo' => false],
+                124 => ['id' => 124, 'name' => 'CAFE EXPRESSO', 'sku' => 'XPRO2605000111', 'combo' => false],
+                125 => ['id' => 125, 'name' => 'CAFE EXPRESSO', 'sku' => 'XPRO2605000113', 'combo' => false],
+                144 => ['id' => 144, 'name' => 'SOYA', 'sku' => 'XPRO2607000137', 'combo' => false],
+                145 => ['id' => 145, 'name' => 'ANGUILA', 'sku' => 'XPRO2607000139', 'combo' => false],
+                146 => ['id' => 146, 'name' => 'SOYA', 'sku' => 'XPRO2607000141', 'combo' => false],
+            ],
+            'additionalsByName' => [],
+            'categoryByAdditionalId' => [],
+            // Sin 'sauces' ni 'drinks', como llega de Xetux cuando la promoción no los trae.
+            'promotions' => [48 => ['rolls' => []]],
+        ]);
+
+        $products = collect($line['products']);
+        $this->assertSame([144, 145, 146, 8], $products->pluck('id')->all());
+        $this->assertSame(['SOYA', 'ANGUILA', 'FUJI', 'PEPSI 1.5L'], $products->pluck('product.name')->all());
+        $this->assertSame('XPRO2607000141', $products[2]['product']['code']);
     }
 
     public function test_selected_roll_is_sent_and_protein_only_on_especiales(): void

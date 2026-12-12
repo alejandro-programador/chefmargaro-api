@@ -12,6 +12,13 @@ use RuntimeException;
 
 class XetuxOrderService
 {
+    /** SKU en Xetux de las salsas incluidas en los combos. */
+    protected const INCLUDED_SAUCE_SKUS = [
+        'SOYA' => 'XPRO2607000137',
+        'ANGUILA' => 'XPRO2607000139',
+        'FUJI' => 'XPRO2607000141',
+    ];
+
     public function __construct(
         protected XetuxCatalogueService $catalogue
     ) {}
@@ -497,7 +504,8 @@ class XetuxOrderService
         );
         $comboProduct['combo'] = true;
 
-        $groups = $context['promotions'][$xetuxProductId] ?? [
+        // Una promoción solo trae los grupos que tiene en Xetux: los que falten quedan vacíos.
+        $groups = ($context['promotions'][$xetuxProductId] ?? []) + [
             'rolls' => [],
             'sauces' => [],
             'drinks' => [],
@@ -560,7 +568,11 @@ class XetuxOrderService
             if ($qty <= 0) {
                 continue;
             }
-            $product = $this->matchSauceProduct($groups['sauces'], (string) ($sauce['product_name'] ?? $sauce['name'] ?? ''))
+            $product = $this->matchSauceProduct(
+                $groups['sauces'],
+                (string) ($sauce['product_name'] ?? $sauce['name'] ?? ''),
+                $context['productsById'] ?? []
+            )
                 ?? $this->resolveCatalogProduct((int) ($sauce['xetux_product_id'] ?? 0), (string) ($sauce['product_name'] ?? 'Salsa'), $context);
             if ((int) ($product['id'] ?? 0) <= 0) {
                 continue;
@@ -950,20 +962,26 @@ class XetuxOrderService
     }
 
     /**
-     * FUJI está en la promoción del combo como producto 125.
-     * El id 143 guardado en la app no es el que acepta Xetux.
+     * Las salsas incluidas se buscan por SKU: los ids cambian de un Xetux a otro
+     * (los viejos son 123, 124 y 125; en producción son 144, 145 y 146) y un id viejo
+     * apunta a otro producto (125 es un café). FUJI además está cargada en Xetux con el nombre SOYA.
      *
      * @param  array<int, array<string, mixed>>  $sauces
+     * @param  array<int, array<string, mixed>>  $productsById
      * @return array<string, mixed>|null
      */
-    protected function matchSauceProduct(array $sauces, string $name): ?array
+    protected function matchSauceProduct(array $sauces, string $name, array $productsById = []): ?array
     {
-        if ($this->normalizeLabel($name) === 'FUJI') {
-            foreach ($sauces as $sauce) {
-                if ((int) ($sauce['id'] ?? 0) === 125) {
-                    $sauce['name'] = 'FUJI';
+        $label = $this->normalizeLabel($name);
+        $sku = self::INCLUDED_SAUCE_SKUS[$label] ?? null;
+        if ($sku !== null) {
+            foreach ([$sauces, $productsById] as $products) {
+                foreach ($products as $product) {
+                    if (($product['sku'] ?? '') === $sku) {
+                        $product['name'] = $label;
 
-                    return $sauce;
+                        return $product;
+                    }
                 }
             }
         }
