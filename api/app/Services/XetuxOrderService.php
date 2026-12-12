@@ -279,13 +279,33 @@ class XetuxOrderService
             }
         }
 
-        if (
-            array_key_exists('rollsConQuesoCremaCebollin', $comboLine)
-            && $comboLine['rollsConQuesoCremaCebollin'] === false
-        ) {
-            $ing = $this->findIngredient($ingredients, ['QUESO CREMA', 'CEBOLLIN']);
+        $queso = $this->preferenceBool($comboLine, 'rollsConQuesoCrema');
+        $cebollin = $this->preferenceBool($comboLine, 'rollsConCebollin');
+        if ($queso === false) {
+            $ing = $this->findIngredient($ingredients, ['QUESO CREMA']);
             if ($ing) {
                 $additionals[] = $this->ingredientToAdditional($ing, 0);
+            }
+        }
+        if ($cebollin === false) {
+            $ing = $this->findIngredient($ingredients, ['CEBOLLIN']);
+            if ($ing) {
+                $additionals[] = $this->ingredientToAdditional($ing, 0);
+            }
+        }
+
+        // Compat: flag antiguo conjunto (web vieja / snapshots).
+        if (
+            $queso === null
+            && $cebollin === null
+            && array_key_exists('rollsConQuesoCremaCebollin', $comboLine)
+            && $comboLine['rollsConQuesoCremaCebollin'] === false
+        ) {
+            foreach ([['QUESO CREMA'], ['CEBOLLIN']] as $needles) {
+                $ing = $this->findIngredient($ingredients, $needles);
+                if ($ing) {
+                    $additionals[] = $this->ingredientToAdditional($ing, 0);
+                }
             }
         }
 
@@ -613,11 +633,25 @@ class XetuxOrderService
         if ($sesamo !== null) {
             $extra[] = $sesamo ? 'Con sésamo.' : 'Sin sésamo.';
         }
-        $cebollin = $this->preferenceBool($comboLine, 'rollsConQuesoCremaCebollin');
+
+        // Como theweb / RayoFlow: queso y cebollín van por separado.
+        $queso = $this->preferenceBool($comboLine, 'rollsConQuesoCrema');
+        $cebollin = $this->preferenceBool($comboLine, 'rollsConCebollin');
+        if ($queso !== null) {
+            $extra[] = $queso ? 'Con queso crema.' : 'Sin queso crema.';
+        }
         if ($cebollin !== null) {
-            $extra[] = $cebollin
-                ? 'Con cebollín y queso crema.'
-                : 'Sin cebollín y queso crema.';
+            $extra[] = $cebollin ? 'Con cebollín.' : 'Sin cebollín.';
+        }
+
+        // Compat: flag conjunto solo si no vinieron los campos separados.
+        if ($queso === null && $cebollin === null) {
+            $combined = $this->preferenceBool($comboLine, 'rollsConQuesoCremaCebollin');
+            if ($combined !== null) {
+                $extra[] = $combined
+                    ? 'Con cebollín y queso crema.'
+                    : 'Sin cebollín y queso crema.';
+            }
         }
 
         return $extra;
@@ -1189,7 +1223,12 @@ class XetuxOrderService
                         $line['unit_price'] = round($net + $this->toppingSurchargeNet($line), 2);
                     }
                 }
-                foreach (['rollsConSesamo', 'rollsConQuesoCremaCebollin'] as $preferenceKey) {
+                foreach ([
+                    'rollsConSesamo',
+                    'rollsConQuesoCrema',
+                    'rollsConCebollin',
+                    'rollsConQuesoCremaCebollin',
+                ] as $preferenceKey) {
                     $flag = $this->preferenceBool($line, $preferenceKey);
                     if ($flag === null) {
                         unset($line[$preferenceKey]);
@@ -1283,11 +1322,15 @@ class XetuxOrderService
                     'included_sauces' => $sauces,
                     'included_drink' => $drink,
                 ];
-                if (array_key_exists('rollsConSesamo', $preferences)) {
-                    $comboLine['rollsConSesamo'] = $preferences['rollsConSesamo'];
-                }
-                if (array_key_exists('rollsConQuesoCremaCebollin', $preferences)) {
-                    $comboLine['rollsConQuesoCremaCebollin'] = $preferences['rollsConQuesoCremaCebollin'];
+                foreach ([
+                    'rollsConSesamo',
+                    'rollsConQuesoCrema',
+                    'rollsConCebollin',
+                    'rollsConQuesoCremaCebollin',
+                ] as $preferenceKey) {
+                    if (array_key_exists($preferenceKey, $preferences)) {
+                        $comboLine[$preferenceKey] = $preferences[$preferenceKey];
+                    }
                 }
                 $lines[] = $comboLine;
                 continue;
@@ -1403,6 +1446,16 @@ class XetuxOrderService
             ];
             if (! empty($snapshot['topping'])) {
                 $line['topping'] = (string) $snapshot['topping'];
+            }
+            foreach ([
+                'rollsConSesamo',
+                'rollsConQuesoCrema',
+                'rollsConCebollin',
+                'rollsConQuesoCremaCebollin',
+            ] as $preferenceKey) {
+                if (array_key_exists($preferenceKey, $snapshot)) {
+                    $line[$preferenceKey] = $snapshot[$preferenceKey];
+                }
             }
 
             return $line;
@@ -1617,11 +1670,15 @@ class XetuxOrderService
             }
             $kind = (string) ($row['kind'] ?? '');
             if ($kind === 'roll_preferences') {
-                if (array_key_exists('rollsConSesamo', $row)) {
-                    $preferences['rollsConSesamo'] = $row['rollsConSesamo'];
-                }
-                if (array_key_exists('rollsConQuesoCremaCebollin', $row)) {
-                    $preferences['rollsConQuesoCremaCebollin'] = $row['rollsConQuesoCremaCebollin'];
+                foreach ([
+                    'rollsConSesamo',
+                    'rollsConQuesoCrema',
+                    'rollsConCebollin',
+                    'rollsConQuesoCremaCebollin',
+                ] as $preferenceKey) {
+                    if (array_key_exists($preferenceKey, $row)) {
+                        $preferences[$preferenceKey] = $row[$preferenceKey];
+                    }
                 }
                 continue;
             }

@@ -232,13 +232,16 @@ class CheckoutOrderController extends Controller
                 $rows = is_array($line['combinaciones'] ?? null) ? $line['combinaciones'] : [];
                 $preferences = ['kind' => 'roll_preferences'];
                 $hasPreferences = false;
-                if (array_key_exists('rollsConSesamo', $line)) {
-                    $preferences['rollsConSesamo'] = $line['rollsConSesamo'];
-                    $hasPreferences = true;
-                }
-                if (array_key_exists('rollsConQuesoCremaCebollin', $line)) {
-                    $preferences['rollsConQuesoCremaCebollin'] = $line['rollsConQuesoCremaCebollin'];
-                    $hasPreferences = true;
+                foreach ([
+                    'rollsConSesamo',
+                    'rollsConQuesoCrema',
+                    'rollsConCebollin',
+                    'rollsConQuesoCremaCebollin',
+                ] as $preferenceKey) {
+                    if (array_key_exists($preferenceKey, $line)) {
+                        $preferences[$preferenceKey] = $line[$preferenceKey];
+                        $hasPreferences = true;
+                    }
                 }
                 if ($hasPreferences) {
                     $rows[] = $preferences;
@@ -418,6 +421,16 @@ class CheckoutOrderController extends Controller
         }
         if ($drink !== []) {
             $snapshot['included_drink'] = $drink;
+        }
+        foreach ([
+            'rollsConSesamo',
+            'rollsConQuesoCrema',
+            'rollsConCebollin',
+            'rollsConQuesoCremaCebollin',
+        ] as $preferenceKey) {
+            if (array_key_exists($preferenceKey, $line)) {
+                $snapshot[$preferenceKey] = $line[$preferenceKey];
+            }
         }
 
         return $snapshot;
