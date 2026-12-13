@@ -62,25 +62,25 @@ class XetuxExtraCatalogueTest extends TestCase
         ));
     }
 
-    public function test_web_price_uses_precise_net_and_xetux_price_uses_secondary(): void
+    public function test_xetux_price_uses_precise_net_and_ignores_bolivares(): void
     {
         $service = app(XetuxCatalogueService::class);
 
         $product = [
             'priceNet' => '1.72413793',
-            'priceNetSecondary' => '1.72',
+            'priceNetSecondary' => '1748.33',
         ];
 
         $this->assertSame(2.0, $service->salePriceFromRaw($product));
-        $this->assertSame(1.72, $service->netPriceFromRaw($product));
+        $this->assertSame(1.72413793, $service->netPriceFromRaw($product));
 
         $shrimp = [
             'priceNet' => '6.03448276',
-            'priceNetSecondary' => '6.03',
+            'priceNetSecondary' => '6119.15',
         ];
 
         $this->assertSame(7.0, $service->salePriceFromRaw($shrimp));
-        $this->assertSame(6.03, $service->netPriceFromRaw($shrimp));
+        $this->assertSame(6.03448276, $service->netPriceFromRaw($shrimp));
     }
 
     public function test_gateway_catalogue_maps_removable_ingredients(): void

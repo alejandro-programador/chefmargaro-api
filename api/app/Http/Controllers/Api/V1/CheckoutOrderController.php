@@ -158,6 +158,7 @@ class CheckoutOrderController extends Controller
             'cedula' => $data['customer']['cedula'] ?? '',
             'notes' => $data['notes'] ?? '',
             'delivery_type' => $data['delivery_type'] ?? 'pickup',
+            'shipping_cost' => $data['shipping_cost'] ?? 0,
             'delivery_address' => $data['delivery_address'] ?? '',
             'reference_point' => $data['reference_point'] ?? '',
         ];

@@ -88,7 +88,7 @@ class XetuxIncludedSelectionsTest extends TestCase
         $this->assertArrayNotHasKey('additionals', $line['products'][1]);
     }
 
-    public function test_fuji_sauce_is_matched_by_sku_in_combo_promotion(): void
+    public function test_fuji_sauce_always_uses_id_125_with_its_own_sku(): void
     {
         $service = new XetuxOrderService(new XetuxCatalogueService);
         $soya = ['id' => 123, 'name' => 'SOYA', 'sku' => 'XPRO2607000137', 'combo' => false];
@@ -159,9 +159,37 @@ class XetuxIncludedSelectionsTest extends TestCase
         ]);
 
         $products = collect($line['products']);
-        $this->assertSame([144, 145, 146, 8], $products->pluck('id')->all());
+        $this->assertSame([144, 145, 125, 8], $products->pluck('id')->all());
         $this->assertSame(['SOYA', 'ANGUILA', 'FUJI', 'PEPSI 1.5L'], $products->pluck('product.name')->all());
         $this->assertSame('XPRO2607000141', $products[2]['product']['code']);
+    }
+
+    public function test_removed_ingredients_travel_in_remove(): void
+    {
+        $service = new XetuxOrderService(new XetuxCatalogueService);
+        $roll = ['id' => 41, 'name' => '10 ROLL CAMARON - CANGREJO', 'sku' => 'XPRO2509000001', 'combo' => false];
+
+        $line = $service->mapComboBodyLine([
+            'xetux_product_id' => 48,
+            'name' => 'Pequeñin 10 Rolls',
+            'quantity' => 1,
+            'unit_price' => 6.03448276,
+            'combinaciones' => [['textura' => 'FRIOS', 'roll' => $roll['name'], 'roll_product_id' => 41]],
+            'rollsConSesamo' => false,
+            'rollsConQuesoCrema' => false,
+            'rollsConCebollin' => true,
+        ], [], [
+            'productsById' => [41 => $roll],
+            'promotions' => [48 => ['rolls' => [$roll]]],
+            'removables' => [
+                ['id' => 1, 'name' => 'SIN SESAMO', 'code' => 'R1'],
+                ['id' => 2, 'name' => 'SIN QUESO CREMA', 'code' => 'R2'],
+                ['id' => 3, 'name' => 'SIN CEBOLLIN', 'code' => 'R3'],
+            ],
+        ]);
+
+        $this->assertSame([1, 2], array_column($line['products'][0]['remove'], 'id'));
+        $this->assertSame(6.03448276, $line['price']);
     }
 
     public function test_selected_roll_is_sent_and_protein_only_on_especiales(): void

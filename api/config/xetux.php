@@ -27,7 +27,8 @@ return [
         'https://chefmargaroprueba.xetux.net.xetux.online/xspos/api/XPosXPedidos/Send'
     ),
 
-    'key_xpedidos' => env('XETUX_API_KEY', '096fc2e4-66df-4d71-9b5a-5d3290d75d6d'),
+    // Clave de envío de pedidos. No es la del catálogo (XETUX_API_KEY).
+    'key_xpedidos' => env('XETUX_KEY_XPEDIDOS'),
     'key_xpos' => env('XETUX_KEY_XPOS', '0x06C902AA18266716BDF02E8541BCB9AC'),
     'xpos_order_number' => env('XETUX_XPOS_ORDER_NUMBER', '1'),
 
@@ -36,6 +37,6 @@ return [
 
     // El portal muestra la base del catálogo + IVA. A Xetux se envía la base, sin volver a sumar IVA.
     'tax_rate' => 0.0,
-    // priceNet es la base sin IVA a precisión completa. priceNetSecondary es esa misma base redondeada.
+    // priceNet es la base sin IVA en dólares y es la que va a Xetux. priceNetSecondary viene en bolívares.
     'catalog_price_tax_rate' => 0.16,
 ];

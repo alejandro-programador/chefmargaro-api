@@ -45,20 +45,16 @@ class XetuxCatalogueService
     }
 
     /**
-     * Base del catálogo sin IVA. Xetux debe recibir priceNetSecondary, no el precio con IVA.
+     * Base del catálogo sin IVA, en dólares (priceNet). Es la que va a Xetux.
+     * priceNetSecondary no se usa: viene en bolívares.
      *
      * @param  array<string, mixed>  $product
      */
     public function netPriceFromRaw(array $product): float
     {
-        $secondary = $product['priceNetSecondary'] ?? null;
-        if ($secondary !== null && $secondary !== '' && (float) $secondary > 0) {
-            return round((float) $secondary, 2);
-        }
-
         $net = $product['priceNet'] ?? null;
         if ($net !== null && $net !== '' && (float) $net > 0) {
-            return round((float) $net, 2);
+            return round((float) $net, 8);
         }
 
         $withTax = $product['productSalePriceBaseWithTax'] ?? null;
@@ -121,7 +117,7 @@ class XetuxCatalogueService
     }
 
     /**
-     * Base sin IVA (priceNetSecondary) para enviar el producto a Xetux.
+     * Base sin IVA (priceNet) para enviar el producto a Xetux.
      *
      * @param  array<string, mixed>|null  $catalogue
      */
@@ -138,7 +134,7 @@ class XetuxCatalogueService
             }
 
             if (array_key_exists('productSalePriceNet', $product) && $product['productSalePriceNet'] !== null && $product['productSalePriceNet'] !== '') {
-                return round((float) $product['productSalePriceNet'], 2);
+                return round((float) $product['productSalePriceNet'], 8);
             }
 
             return $this->netPriceFromRaw($product);
@@ -651,7 +647,7 @@ class XetuxCatalogueService
                 $name = trim((string) ($product['productName'] ?? ''));
                 $label = $description !== '' ? $description : $name;
                 $productId = (int) ($product['productId'] ?? 0);
-                $net = round((float) ($product['productSalePriceNet'] ?? $this->netPriceFromRaw($product)), 2);
+                $net = round((float) ($product['productSalePriceNet'] ?? $this->netPriceFromRaw($product)), 8);
                 $price = round((float) ($product['productSalePriceBaseWithTax'] ?? 0), 2);
                 $label = $this->drinkFlavorLabel($familyId, $label, $price, $productId);
 

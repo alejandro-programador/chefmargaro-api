@@ -38,7 +38,7 @@ class XetuxOrderIdTest extends TestCase
         $this->assertLessThan(2147483648, $id);
     }
 
-    public function test_order_keeps_tax_inclusive_total_and_writes_roll_notes(): void
+    public function test_order_keeps_tax_inclusive_total_and_sends_empty_notes(): void
     {
         config(['xetux.api_key' => null]);
 
@@ -63,13 +63,11 @@ class XetuxOrderIdTest extends TestCase
         $this->assertEquals(7, $sent['subtotal']);
         $this->assertEquals(0, $sent['tax']);
         $this->assertEquals(7, $sent['total']);
-        $this->assertStringContainsString('Sin cebollín y queso crema.', $sent['notes']);
-        $this->assertStringContainsString('Sin sésamo.', $sent['notes']);
-        $this->assertStringContainsString('Sin cebollín y queso crema.', $sent['body'][0]['notes']);
-        $this->assertStringContainsString('Sin sésamo.', $sent['body'][0]['notes']);
+        $this->assertSame('', $sent['notes']);
+        $this->assertSame('', $sent['body'][0]['notes']);
     }
 
-    public function test_roll_notes_accept_checkbox_values_sent_as_strings(): void
+    public function test_notes_are_empty_with_checkbox_values_sent_as_strings(): void
     {
         config(['xetux.api_key' => null]);
 
@@ -99,13 +97,11 @@ class XetuxOrderIdTest extends TestCase
             'rollsConSesamo' => '0',
         ]]);
 
-        $this->assertStringContainsString('Con sésamo.', $with['orders'][0]['notes']);
-        $this->assertStringContainsString('Con cebollín y queso crema.', $with['orders'][0]['notes']);
-        $this->assertStringContainsString('Sin sésamo.', $without['orders'][0]['notes']);
-        $this->assertStringContainsString('Sin cebollín y queso crema.', $without['orders'][0]['notes']);
+        $this->assertSame('', $with['orders'][0]['notes']);
+        $this->assertSame('', $without['orders'][0]['notes']);
     }
 
-    public function test_roll_notes_accept_separate_queso_and_cebollin_like_webapp(): void
+    public function test_notes_are_empty_with_separate_queso_and_cebollin(): void
     {
         config(['xetux.api_key' => null]);
 
@@ -126,13 +122,8 @@ class XetuxOrderIdTest extends TestCase
             'rollsConCebollin' => false,
         ]]);
 
-        $notes = $payload['orders'][0]['notes'];
-        $this->assertStringContainsString('Sin sésamo.', $notes);
-        $this->assertStringContainsString('Sin queso crema.', $notes);
-        $this->assertStringContainsString('Sin cebollín.', $notes);
-        $this->assertStringContainsString('Sin sésamo.', $payload['orders'][0]['body'][0]['notes']);
-        $this->assertStringContainsString('Sin queso crema.', $payload['orders'][0]['body'][0]['notes']);
-        $this->assertStringContainsString('Sin cebollín.', $payload['orders'][0]['body'][0]['notes']);
+        $this->assertSame('', $payload['orders'][0]['notes']);
+        $this->assertSame('', $payload['orders'][0]['body'][0]['notes']);
     }
 
     private function xetuxOrderId(int $localOrderId): int
