@@ -440,6 +440,8 @@ class PaymentController extends Controller
 
         try {
             $sent = $xetuxOrders->send($payload);
+            // Xetux puede contestar HTTP 200 y aun así no procesar la orden: queda su respuesta en el log.
+            Log::info('Xetux respuesta pago #'.$payment->payment_id.' '.json_encode($sent, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
             $xetuxOrder = $payload['orders'][0] ?? [];
             $order->update([
                 'xetux_order_id' => $xetuxOrder['id'] ?? null,
