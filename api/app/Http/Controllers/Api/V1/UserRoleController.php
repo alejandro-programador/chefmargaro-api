@@ -77,10 +77,16 @@ class UserRoleController extends Controller
         ]);
 
         $userRole->rolePermissions()->sync($request->get('permission_ids'));
+        $userRole->load('rolePermissions');
+
+        // La columna antigua se mantiene igual a lo guardado para que nunca se contradigan.
+        $userRole->update([
+            'permissions' => $userRole->rolePermissions->pluck('slug')->values()->toJson(),
+        ]);
 
         return response()->json([
             'message' => 'Role permissions synced successfully',
-            'data' => new UserRoleResource($userRole->load('rolePermissions')),
+            'data' => new UserRoleResource($userRole),
         ]);
     }
 }
