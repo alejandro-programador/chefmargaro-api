@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Support\OrderStatus;
 use App\Support\PaymentStatusLink;
+use App\Support\PublicStorageUrl;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -219,6 +220,10 @@ class RayoflowNotifier
             'payment_link' => PaymentStatusLink::existing($payment, (float) $order->total_amount),
             'maps_url' => self::mapsUrl($deliveryType, $order->delivery_latitude ?? null, $order->delivery_longitude ?? null, $order->delivery_address ?? null),
             'admin_url' => self::adminOrderUrl($order),
+            // Para copiar el pedido y descargar el comprobante (o la foto del billete) desde RayoFlow.
+            'payment_method' => $payment?->payment_method,
+            'payment_reference' => $payment?->payment_reference_number ?: ($payment?->reference_number ?: null),
+            'proof_url' => PublicStorageUrl::normalize($payment?->proof_image_url),
         ];
     }
 
