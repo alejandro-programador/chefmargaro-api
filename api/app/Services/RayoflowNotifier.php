@@ -90,13 +90,25 @@ class RayoflowNotifier
             return;
         }
 
-        $order->loadMissing(['customer', 'branch', 'orderItems.product', 'orderItems.combo', 'orderItems.extra']);
-        $payment = $order->payments()->latest('payment_id')->first();
-
-        $payload = self::crmPayload($order, $payment, $order->xetux_tracking_number, (string) $order->order_status);
+        $payload = self::syncPayload($order);
         $payload['changed_at'] = now()->toIso8601String();
 
         self::dispatch($url, $secret, $payload, 'pedido');
+    }
+
+    /**
+     * El pedido tal como lo guarda RayoFlow en Pedidos. Lo usan el aviso y el listado que RayoFlow consulta.
+     *
+     * @return array<string, mixed>
+     */
+    public static function syncPayload(Order $order): array
+    {
+        $order->loadMissing(['customer', 'branch', 'orderItems.product', 'orderItems.combo', 'orderItems.extra']);
+        $payment = $order->relationLoaded('payments')
+            ? $order->payments->sortByDesc('payment_id')->first()
+            : $order->payments()->latest('payment_id')->first();
+
+        return self::crmPayload($order, $payment, $order->xetux_tracking_number, (string) $order->order_status);
     }
 
     /** Estado del pago más reciente; sin pagos, el que guarda la orden. */

@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\ComboController;
 use App\Http\Controllers\Api\V1\OrderController;
 use App\Http\Controllers\Api\V1\PaymentController;
 use App\Http\Controllers\Api\V1\PaymentVerificationController;
+use App\Http\Controllers\Api\V1\RayoflowOrderFeedController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\UserRoleController;
 use App\Http\Controllers\Api\V1\UserBranchAccessController;
@@ -69,6 +70,9 @@ Route::prefix('v1')->group(function () {
     Route::apiResource('orders', OrderController::class);
     Route::post('orders/{order}/generate-tracking-link', [OrderController::class, 'generateTrackingLink']);
     
+    // Pedidos para la sección Pedidos de RayoFlow (con el secreto compartido, no es público)
+    Route::get('rayoflow/orders', RayoflowOrderFeedController::class)->middleware('throttle:120,1');
+
     // Public order tracking endpoint (no authentication required)
     Route::get('orders/tracking/{trackingToken}', [OrderController::class, 'showByTrackingToken']);
     
