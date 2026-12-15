@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Support\PaymentMethods;
+use App\Support\PaymentStatuses;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\StorePaymentRequest;
 use App\Http\Resources\Api\V1\PaymentResource;
@@ -333,13 +334,27 @@ class PaymentController extends Controller
         $request->validate([
             'order_id' => ['sometimes', 'integer', 'exists:orders,order_id'],
             'payment_method' => ['sometimes', 'string', 'max:50'],
-            'payment_status' => ['sometimes', 'string', 'in:pending,completed,failed,refunded'],
+            'payment_status' => ['sometimes', 'string', Rule::in(PaymentStatuses::all())],
             'payment_date' => ['nullable', 'date'],
             'proof_image_url' => ['nullable', 'string', 'max:255', 'url'],
             'reported_amount' => ['nullable', 'numeric', 'min:0.01'],
         ]);
 
         $previousStatus = $payment->payment_status;
+
+        if ($request->has('payment_status')) {
+            $error = PaymentStatuses::transitionError(
+                $previousStatus,
+                (string) $request->input('payment_status'),
+                (string) $request->input('payment_method', $payment->payment_method)
+            );
+            if ($error !== null) {
+                return response()->json([
+                    'message' => $error,
+                    'errors' => ['payment_status' => [$error]],
+                ], 422);
+            }
+        }
 
         $payment->update($request->only([
             'order_id',
@@ -353,7 +368,7 @@ class PaymentController extends Controller
         $payment->refresh();
 
         if ($previousStatus !== $payment->payment_status) {
-            $this->syncOrderWithPaymentStatus($payment);
+            $this->syncOrderWithPaymentStatus($payment, $previousStatus);
         }
 
         $xetux = $this->xetuxPayloadForApprovedPayment($payment, $xetuxOrders);
@@ -369,7 +384,9 @@ class PaymentController extends Controller
             }
         }
 
-        $approving = $previousStatus !== 'completed' && $payment->payment_status === 'completed';
+        // El efectivo pre-aprobado ya avisó al cliente y al CRM; la aprobación final no repite el aviso.
+        $approving = ! PaymentStatuses::releasesOrder($previousStatus)
+            && PaymentStatuses::releasesOrder($payment->payment_status);
         if ($approving && $payment->order) {
             try {
                 \App\Services\RayoflowNotifier::paymentApproved(
@@ -412,7 +429,7 @@ class PaymentController extends Controller
     {
         $empty = ['payload_json' => null, 'response' => null, 'tracking' => null];
 
-        if ($payment->payment_status !== 'completed' || ! $payment->order_id) {
+        if (! PaymentStatuses::releasesOrder($payment->payment_status) || ! $payment->order_id) {
             return $empty;
         }
 
@@ -484,9 +501,10 @@ class PaymentController extends Controller
 
     /**
      * El listado de órdenes muestra orders.payment_status. Aprobar el pago
-     * tiene que sacar la orden de pending_payment.
+     * tiene que sacar la orden de pending_payment. La pre-aprobación del
+     * efectivo también la saca: el pedido sigue mientras llega el dinero.
      */
-    private function syncOrderWithPaymentStatus(Payment $payment): void
+    private function syncOrderWithPaymentStatus(Payment $payment, ?string $previousStatus = null): void
     {
         if (! $payment->order_id) {
             return;
@@ -497,11 +515,13 @@ class PaymentController extends Controller
             return;
         }
 
-        if ($payment->payment_status === 'completed') {
-            $order->update([
-                'payment_status' => 'completed',
-                'order_status' => 'payment_verified',
-            ]);
+        if (PaymentStatuses::releasesOrder($payment->payment_status)) {
+            $changes = ['payment_status' => $payment->payment_status];
+            // Confirmar el efectivo pre-aprobado no regresa un pedido que la cocina ya avanzó.
+            if (! PaymentStatuses::releasesOrder($previousStatus)) {
+                $changes['order_status'] = 'payment_verified';
+            }
+            $order->update($changes);
 
             return;
         }
