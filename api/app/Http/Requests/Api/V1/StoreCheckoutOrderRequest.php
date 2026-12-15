@@ -81,6 +81,7 @@ class StoreCheckoutOrderRequest extends FormRequest
             'cart_lines.*.topping' => ['nullable', 'string', 'max:120'],
             'payment_method' => ['nullable', 'string', Rule::in(PaymentMethods::all())],
             'reference_number' => ['nullable', 'string', 'max:12'],
+            'cash_amount' => ['nullable', 'string', 'max:40'],
             'proof_image' => ['nullable', 'image', 'max:5120'],
             'proof_image_url' => ['nullable', 'string', 'max:2048', 'url'],
         ];

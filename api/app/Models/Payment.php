@@ -37,6 +37,7 @@ class Payment extends Model
         'payment_reference_number',
         'status_view_token',
         'reported_amount',
+        'cash_amount',
     ];
 
     /**

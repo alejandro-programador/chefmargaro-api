@@ -224,6 +224,7 @@ class RayoflowNotifier
             'payment_method' => $payment?->payment_method,
             'payment_reference' => $payment?->payment_reference_number ?: ($payment?->reference_number ?: null),
             'proof_url' => PublicStorageUrl::normalize($payment?->proof_image_url),
+            'cash_amount' => $payment?->payment_method === 'cash' ? ($payment->cash_amount ?? null) : null,
         ];
     }
 

@@ -13,6 +13,7 @@ use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Services\RayoflowNotifier;
 use App\Services\XetuxOrderService;
+use App\Support\PaymentMethods;
 use App\Support\PaymentStatusLink;
 use App\Support\PublicStorageUrl;
 use Illuminate\Database\Schema\Blueprint;
@@ -50,6 +51,7 @@ class CheckoutOrderController extends Controller
             $this->ensureOrderContactColumns();
             $this->ensureOrderShippingColumn();
             $this->ensureOrderDeliveryColumns();
+            $this->ensurePaymentCashColumn();
             [$order, $payment] = DB::transaction(function () use ($data, $request, $xetuxOrders) {
                 $customer = $this->resolveCustomer($data);
                 // Linkea combos/extras por xetux_product_id (pedidos WhatsApp/RayoFlow).
@@ -163,6 +165,17 @@ class CheckoutOrderController extends Controller
                 $table->decimal('delivery_latitude', 10, 7)->nullable();
             }
             $table->decimal('delivery_longitude', 10, 7)->nullable();
+        });
+    }
+
+    protected function ensurePaymentCashColumn(): void
+    {
+        if (Schema::hasColumn('payments', 'cash_amount')) {
+            return;
+        }
+
+        Schema::table('payments', function (Blueprint $table) {
+            $table->string('cash_amount', 40)->nullable();
         });
     }
 
@@ -511,6 +524,10 @@ class CheckoutOrderController extends Controller
         }
 
         $reference = isset($data['reference_number']) ? trim((string) $data['reference_number']) : '';
+        // Efectivo: lo que el cliente dice que entrega (para el vuelto). No toca total_amount.
+        $cash = $method === PaymentMethods::CASH && isset($data['cash_amount'])
+            ? mb_substr(trim(preg_replace('/\s+/u', ' ', (string) $data['cash_amount'])), 0, 40)
+            : '';
 
         return Payment::create([
             'order_id' => $order->order_id,
@@ -521,6 +538,6 @@ class CheckoutOrderController extends Controller
             'proof_image_url' => $proofUrl,
             'payment_reference_number' => $method === 'mobile_payment' && $reference !== '' ? $reference : null,
             'reported_amount' => $data['total_amount'],
-        ]);
+        ] + ($cash !== '' ? ['cash_amount' => $cash] : []));
     }
 }
