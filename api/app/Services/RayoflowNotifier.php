@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Support\OrderStatus;
+use App\Support\PaymentStatusLink;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -76,6 +77,54 @@ class RayoflowNotifier
         self::dispatch($url, $secret, $payload, 'pago aprobado');
     }
 
+    /**
+     * Copia el pedido completo en el listado de Pedidos de RayoFlow (solo CRM, sin WhatsApp).
+     * Se llama al crear el pedido y en cada cambio del pago; RayoFlow actualiza la misma fila.
+     */
+    public static function orderSynced(Order $order): void
+    {
+        $url = trim((string) config('services.rayoflow.order_sync_url'));
+        $secret = trim((string) config('services.rayoflow.secret'));
+        if ($url === '' || $secret === '') {
+            return;
+        }
+
+        $order->loadMissing(['customer', 'branch', 'orderItems.product', 'orderItems.combo', 'orderItems.extra']);
+        $payment = $order->payments()->latest('payment_id')->first();
+
+        $payload = self::crmPayload($order, $payment, $order->xetux_tracking_number, (string) $order->order_status);
+        $payload['changed_at'] = now()->toIso8601String();
+
+        self::dispatch($url, $secret, $payload, 'pedido');
+    }
+
+    /** Estado del pago más reciente; sin pagos, el que guarda la orden. */
+    public static function paymentState(Order $order, ?Payment $payment): string
+    {
+        return strtolower(trim((string) ($payment?->payment_status ?: $order->payment_status ?: 'pending')));
+    }
+
+    /** Enlace de Google Maps: el punto del mapa si existe; si no, la dirección escrita. */
+    public static function mapsUrl(?string $deliveryType, $latitude, $longitude, ?string $address): ?string
+    {
+        if (strtolower(trim((string) $deliveryType)) !== 'delivery') {
+            return null;
+        }
+        if (is_numeric($latitude) && is_numeric($longitude) && ((float) $latitude !== 0.0 || (float) $longitude !== 0.0)) {
+            return 'https://www.google.com/maps/search/?api=1&query='.rawurlencode(((float) $latitude).','.((float) $longitude));
+        }
+        $address = trim((string) $address);
+
+        return $address === '' ? null : 'https://www.google.com/maps/search/?api=1&query='.rawurlencode($address);
+    }
+
+    public static function adminOrderUrl(Order $order): string
+    {
+        $base = rtrim((string) config('services.rayoflow.admin_url', 'https://theadmin.chefmargaro.com'), '/');
+
+        return $base.'/orders?pedido='.$order->order_id;
+    }
+
     private static function notify(Order $order, string $status, $paymentId = null): void
     {
         $url = trim((string) config('services.rayoflow.order_status_url'));
@@ -107,9 +156,6 @@ class RayoflowNotifier
         $payload['phone'] = $phone;
         $payload['xetux_tracking_number'] = $order->xetux_tracking_number;
         $payload['payment_id'] = $paymentId ?: ($payment?->payment_id);
-        $payload['tracking_link'] = $order->tracking_token
-            ? rtrim((string) config('app.frontend_url', 'http://localhost:3000'), '/').'/order-tracking/'.$order->tracking_token
-            : null;
         $payload['changed_at'] = now()->toIso8601String();
 
         self::dispatch($url, $secret, $payload, 'estado');
@@ -139,9 +185,14 @@ class RayoflowNotifier
             ->all();
 
         $address = collect([
+            $order->delivery_address ?? null,
+            $order->delivery_reference ?? null,
             $order->notes,
             $order->customer?->address ?? null,
-        ])->filter()->implode('. ');
+        ])->map(fn ($part) => trim((string) $part))->filter()->unique()->implode('. ');
+        $trackingLink = $order->tracking_token
+            ? rtrim((string) config('app.frontend_url', 'http://localhost:3000'), '/').'/order-tracking/'.$order->tracking_token
+            : null;
 
         return [
             'company_email' => (string) config('services.rayoflow.company_email', 'user@chefmargaro.com'),
@@ -160,6 +211,14 @@ class RayoflowNotifier
             'xetux_tracking' => $tracking ?: $order->xetux_tracking_number,
             'status' => $status,
             'order_status' => $status,
+            // Estados reales y por separado: RayoFlow los muestra en dos columnas.
+            'order_state' => strtolower((string) ($order->order_status ?: 'pending_payment')),
+            'payment_state' => self::paymentState($order, $payment),
+            'ordered_at' => $order->order_date?->toIso8601String() ?? $order->created_at?->toIso8601String(),
+            'tracking_link' => $trackingLink,
+            'payment_link' => PaymentStatusLink::existing($payment, (float) $order->total_amount),
+            'maps_url' => self::mapsUrl($deliveryType, $order->delivery_latitude ?? null, $order->delivery_longitude ?? null, $order->delivery_address ?? null),
+            'admin_url' => self::adminOrderUrl($order),
         ];
     }
 

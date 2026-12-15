@@ -40,6 +40,8 @@ class StoreCheckoutOrderRequest extends FormRequest
             'delivery_type' => ['required', 'string', 'in:delivery,pickup'],
             'delivery_address' => ['nullable', 'string', 'max:500'],
             'reference_point' => ['nullable', 'string', 'max:500'],
+            'delivery_latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'delivery_longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'total_amount' => ['required', 'numeric', 'min:0'],
             'shipping_cost' => ['nullable', 'numeric', 'min:0', 'max:500'],

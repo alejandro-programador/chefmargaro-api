@@ -161,6 +161,15 @@ class PaymentController extends Controller
         $payment->update($updates);
         $payment->refresh();
 
+        // El pago vuelve a "por verificar" en RayoFlow, en la misma fila del pedido.
+        if ($payment->order) {
+            try {
+                \App\Services\RayoflowNotifier::orderSynced($payment->order);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
         return response()->json([
             'message' => 'Comprobante recibido correctamente.',
             'payment_id' => $payment->payment_id,
@@ -350,6 +359,15 @@ class PaymentController extends Controller
         $xetux = $this->xetuxPayloadForApprovedPayment($payment, $xetuxOrders);
         $payment->refresh();
         $payment->load(['order.customer', 'order.branch', 'order.orderItems.product', 'order.orderItems.combo', 'order.orderItems.extra', 'branch', 'verifications']);
+
+        // Cualquier cambio del pago (aprobado, rechazado, reembolsado) se refleja en RayoFlow.
+        if ($previousStatus !== $payment->payment_status && $payment->order) {
+            try {
+                \App\Services\RayoflowNotifier::orderSynced($payment->order);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
 
         $approving = $previousStatus !== 'completed' && $payment->payment_status === 'completed';
         if ($approving && $payment->order) {

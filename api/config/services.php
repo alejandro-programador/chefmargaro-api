@@ -34,6 +34,8 @@ return [
             'RAYOFLOW_WEBHOOK_URL',
             'https://rayoflow.app/api/platform/chef/delivery-approved'
         ),
+        'order_sync_url' => env('RAYOFLOW_ORDER_SYNC_URL', 'https://rayoflow.app/api/platform/chef/order-sync'),
+        'admin_url' => env('ADMIN_PANEL_URL', 'https://theadmin.chefmargaro.com'),
         'secret' => env('RAYOFLOW_ORDER_STATUS_SECRET') ?: env('RAYOFLOW_DELIVERY_SECRET'),
         'company_email' => env('RAYOFLOW_COMPANY_EMAIL', 'user@chefmargaro.com'),
     ],

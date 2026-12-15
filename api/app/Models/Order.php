@@ -39,6 +39,10 @@ class Order extends Model
         'customer_phone',
         'customer_cedula',
         'shipping_cost',
+        'delivery_address',
+        'delivery_reference',
+        'delivery_latitude',
+        'delivery_longitude',
         'xetux_order_id',
         'xetux_tracking_number',
     ];

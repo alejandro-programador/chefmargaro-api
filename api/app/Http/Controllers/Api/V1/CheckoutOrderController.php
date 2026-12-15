@@ -11,7 +11,9 @@ use App\Models\Extra;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Payment;
+use App\Services\RayoflowNotifier;
 use App\Services\XetuxOrderService;
+use App\Support\PaymentStatusLink;
 use App\Support\PublicStorageUrl;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -47,6 +49,7 @@ class CheckoutOrderController extends Controller
         try {
             $this->ensureOrderContactColumns();
             $this->ensureOrderShippingColumn();
+            $this->ensureOrderDeliveryColumns();
             [$order, $payment] = DB::transaction(function () use ($data, $request, $xetuxOrders) {
                 $customer = $this->resolveCustomer($data);
                 // Linkea combos/extras por xetux_product_id (pedidos WhatsApp/RayoFlow).
@@ -69,7 +72,7 @@ class CheckoutOrderController extends Controller
                     'customer_phone' => trim((string) ($data['customer']['phone'] ?? '')) ?: null,
                     'customer_cedula' => preg_replace('/\D+/', '', (string) ($data['customer']['cedula'] ?? '')) ?: null,
                     'shipping_cost' => round((float) ($data['shipping_cost'] ?? 0), 2),
-                ]);
+                ] + $this->deliveryLocation($data));
 
                 foreach ($cartLines as $line) {
                     $this->createOrderItem($order->order_id, $line);
@@ -82,7 +85,14 @@ class CheckoutOrderController extends Controller
             });
 
             $order->load(['customer', 'orderItems.combo', 'orderItems.extra', 'orderItems.product', 'payments']);
-            $statusUrl = $payment ? $this->paymentStatusUrl($payment, (float) $order->total_amount) : null;
+            $statusUrl = $payment ? PaymentStatusLink::forPayment($payment, (float) $order->total_amount) : null;
+
+            // RayoFlow muestra el pedido desde que se crea, con el pago por verificar.
+            try {
+                RayoflowNotifier::orderSynced($order);
+            } catch (\Throwable $e) {
+                report($e);
+            }
 
             return response()->json([
                 'message' => 'Orden creada. Queda pendiente hasta que se apruebe el pago.',
@@ -134,6 +144,50 @@ class CheckoutOrderController extends Controller
             $table->string('customer_phone', 30)->nullable();
             $table->string('customer_cedula', 20)->nullable();
         });
+    }
+
+    protected function ensureOrderDeliveryColumns(): void
+    {
+        if (Schema::hasColumn('orders', 'delivery_longitude')) {
+            return;
+        }
+
+        Schema::table('orders', function (Blueprint $table) {
+            if (! Schema::hasColumn('orders', 'delivery_address')) {
+                $table->string('delivery_address', 500)->nullable();
+            }
+            if (! Schema::hasColumn('orders', 'delivery_reference')) {
+                $table->string('delivery_reference', 500)->nullable();
+            }
+            if (! Schema::hasColumn('orders', 'delivery_latitude')) {
+                $table->decimal('delivery_latitude', 10, 7)->nullable();
+            }
+            $table->decimal('delivery_longitude', 10, 7)->nullable();
+        });
+    }
+
+    /**
+     * Solo los pedidos delivery guardan dirección y punto del mapa.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function deliveryLocation(array $data): array
+    {
+        if (($data['delivery_type'] ?? '') !== 'delivery') {
+            return [];
+        }
+
+        $latitude = $data['delivery_latitude'] ?? null;
+        $longitude = $data['delivery_longitude'] ?? null;
+        $hasPoint = is_numeric($latitude) && is_numeric($longitude);
+
+        return [
+            'delivery_address' => trim((string) ($data['delivery_address'] ?? '')) ?: null,
+            'delivery_reference' => trim((string) ($data['reference_point'] ?? '')) ?: null,
+            'delivery_latitude' => $hasPoint ? round((float) $latitude, 7) : null,
+            'delivery_longitude' => $hasPoint ? round((float) $longitude, 7) : null,
+        ];
     }
 
     protected function ensureOrderShippingColumn(): void
@@ -468,25 +522,5 @@ class CheckoutOrderController extends Controller
             'payment_reference_number' => $method === 'mobile_payment' && $reference !== '' ? $reference : null,
             'reported_amount' => $data['total_amount'],
         ]);
-    }
-
-    protected function paymentStatusUrl(Payment $payment, float $amount): string
-    {
-        if (! $payment->status_view_token) {
-            do {
-                $token = Str::random(48);
-            } while (Payment::where('status_view_token', $token)->exists());
-            $payment->update(['status_view_token' => $token]);
-            $payment->refresh();
-        }
-
-        $publicBase = config('app.public_url') ?: config('app.url');
-        $apiBase = rtrim((string) config('app.api_url'), '/');
-        $statusPagePath = '/'.ltrim((string) config('app.payment_status_page_path', '/payment-status.html'), '/');
-
-        return rtrim((string) $publicBase, '/').$statusPagePath
-            .'?token='.$payment->status_view_token
-            .'&api_base='.urlencode($apiBase)
-            .'&amount='.urlencode((string) $amount);
     }
 }
