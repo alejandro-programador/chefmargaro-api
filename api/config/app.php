@@ -68,6 +68,9 @@ return [
 
     'public_url' => env('APP_PUBLIC_URL'),
 
+    // Sedes que reciben pedidos (App\Support\BranchAvailability). Vacío = todas.
+    'enabled_branches' => env('ENABLED_BRANCHES'),
+
     /*
     |--------------------------------------------------------------------------
     | XAMPP storage URL path

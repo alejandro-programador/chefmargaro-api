@@ -90,6 +90,10 @@ class StoreCheckoutOrderRequest extends FormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
+            $branch = \App\Models\Branch::find($this->input('branch_id'));
+            if ($branch && ! \App\Support\BranchAvailability::isEnabled($branch->name)) {
+                $validator->errors()->add('branch_id', 'La sede '.$branch->name.' todavía no recibe pedidos. Muy pronto estará disponible.');
+            }
             foreach ($this->input('cart_lines', []) as $index => $line) {
                 if (! is_array($line)) {
                     continue;
