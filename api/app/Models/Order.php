@@ -45,6 +45,8 @@ class Order extends Model
         'delivery_longitude',
         'xetux_order_id',
         'xetux_tracking_number',
+        'delivery_agent_uid',
+        'delivery_agent_name',
     ];
 
     /**

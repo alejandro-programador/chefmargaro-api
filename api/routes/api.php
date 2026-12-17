@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\V1\OrderController;
 use App\Http\Controllers\Api\V1\PaymentController;
 use App\Http\Controllers\Api\V1\PaymentVerificationController;
 use App\Http\Controllers\Api\V1\RayoflowOrderFeedController;
+use App\Http\Controllers\Api\V1\RayoflowOrderStatusController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\UserRoleController;
 use App\Http\Controllers\Api\V1\UserBranchAccessController;
@@ -72,6 +73,9 @@ Route::prefix('v1')->group(function () {
     
     // Pedidos para la sección Pedidos de RayoFlow (con el secreto compartido, no es público)
     Route::get('rayoflow/orders', RayoflowOrderFeedController::class)->middleware('throttle:120,1');
+    Route::get('rayoflow/order-status-options', [RayoflowOrderStatusController::class, 'options'])->middleware('throttle:120,1');
+    Route::put('rayoflow/orders/{order}/status', [RayoflowOrderStatusController::class, 'update'])->middleware('throttle:60,1');
+    Route::put('rayoflow/orders/{order}/delivery', [RayoflowOrderStatusController::class, 'assignDelivery'])->middleware('throttle:60,1');
 
     // Public order tracking endpoint (no authentication required)
     Route::get('orders/tracking/{trackingToken}', [OrderController::class, 'showByTrackingToken']);

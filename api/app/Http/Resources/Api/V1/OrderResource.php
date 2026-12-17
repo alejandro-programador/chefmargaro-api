@@ -37,6 +37,8 @@ class OrderResource extends JsonResource
             'order_status_admin_label' => OrderStatus::adminLabel($this->order_status, $this->delivery_type),
             'order_status_customer_label' => OrderStatus::customerLabel($this->order_status, $this->delivery_type),
             'order_status_options' => OrderStatus::adminOptionsFor((string) ($this->delivery_type ?? 'pickup')),
+            'delivery_agent_uid' => $this->delivery_agent_uid ?? null,
+            'delivery_agent_name' => $this->delivery_agent_name ?? null,
             'tracking_token' => $this->tracking_token,
             'xetux_order_id' => $this->xetux_order_id,
             'xetux_tracking_number' => $this->xetux_tracking_number,
