@@ -14,6 +14,7 @@ use App\Support\BranchScope;
 use App\Support\PublicStorageUrl;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -356,7 +357,19 @@ class PaymentController extends Controller
             }
         }
 
+        // Vuelto que se le entrega al delivery: solo en efectivo, para cuadrar la caja.
+        if ($request->filled('change_amount')) {
+            $request->validate(['change_amount' => ['numeric', 'min:0', 'max:10000']]);
+            if ($request->input('payment_method', $payment->payment_method) !== 'cash') {
+                return response()->json(['message' => 'El vuelto solo aplica a pagos en efectivo.'], 422);
+            }
+            if (! Schema::hasColumn('payments', 'change_amount')) {
+                return response()->json(['message' => 'Falta actualizar la base de datos para registrar vueltos.'], 422);
+            }
+        }
+
         $payment->update($request->only([
+            'change_amount',
             'order_id',
             'payment_method',
             'payment_status',

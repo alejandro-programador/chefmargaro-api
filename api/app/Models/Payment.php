@@ -38,6 +38,7 @@ class Payment extends Model
         'status_view_token',
         'reported_amount',
         'cash_amount',
+        'change_amount',
     ];
 
     /**
@@ -50,6 +51,7 @@ class Payment extends Model
         return [
             'payment_date' => 'datetime',
             'reported_amount' => 'decimal:2',
+            'change_amount' => 'float',
         ];
     }
 

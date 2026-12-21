@@ -33,6 +33,8 @@ class PaymentResource extends JsonResource
             'reference_number' => $this->reference_number ?: $this->order?->xetux_tracking_number,
             'payment_reference_number' => $this->payment_reference_number,
             'reported_amount' => $this->reported_amount,
+            'cash_amount' => $this->cash_amount,
+            'change_amount' => $this->change_amount,
             'verifications' => $this->whenLoaded('verifications', function () {
                 return PaymentVerificationResource::collection($this->verifications);
             }),
