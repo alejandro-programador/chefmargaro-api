@@ -22,11 +22,17 @@ use App\Http\Controllers\Api\V1\BcvExchangeRateController;
 use App\Http\Controllers\Api\V1\DeliveryPriceController;
 use App\Http\Controllers\Api\V1\ContactMessageController;
 use App\Http\Controllers\Api\V1\XetuxProductMappingController;
+use App\Http\Controllers\Api\V1\PanelAccessController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
     // Auth
     Route::post('auth/login', [AuthController::class, 'login']);
+    Route::post('auth/panel-login', [PanelAccessController::class, 'login']);
+    Route::get('panel-access/status', [PanelAccessController::class, 'status']);
+    Route::get('panel-access/session', [PanelAccessController::class, 'session']);
+    Route::get('panel-access/requests', [PanelAccessController::class, 'index']);
+    Route::post('panel-access/decision', [PanelAccessController::class, 'decide']);
 
     Route::get('deliveryprice', DeliveryPriceController::class);
 
