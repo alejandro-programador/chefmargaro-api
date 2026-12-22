@@ -727,8 +727,11 @@ class XetuxOrderService
 
         // Guarniciones (papas, coleslaw): vienen incluidas en la promoción. Si no se
         // mandan, Xetux marca el combo en amarillo y no deja enviar la orden.
+        $alreadySent = array_map(fn ($line) => (int) ($line['id'] ?? 0), $nested);
+        $extraIds = array_map(fn ($extra) => (int) ($extra['xetux_product_id'] ?? 0), $comboExtras);
         foreach ($groups['sides'] as $side) {
-            if ((int) ($side['id'] ?? 0) > 0) {
+            $sideId = (int) ($side['id'] ?? 0);
+            if ($sideId > 0 && ! in_array($sideId, $extraIds, true) && ! in_array($sideId, $alreadySent, true)) {
                 $nested[] = $this->nestedCatalogProduct($side, $comboQty, 0);
             }
         }
@@ -1442,8 +1445,15 @@ class XetuxOrderService
                 $bucket = 'sauces';
             } elseif (str_contains($familyName, 'GUARNICION')) {
                 $bucket = 'sides';
+            } elseif (str_contains($familyName, 'RACION') && ! str_contains($familyName, 'TOPPING')) {
+                // RACIONES (Recargado, Grinch): vienen incluidas en el combo.
+                $bucket = 'sides';
             } elseif (str_contains($familyName, 'TOPPING') || str_contains($familyName, 'RACION')) {
                 $bucket = 'toppings';
+                // En "TOPPING Y RACIONES" las raciones (Combo Mix) también vienen incluidas.
+                if (str_starts_with($this->normalizeLabel((string) ($product['name'] ?? '')), 'RACION')) {
+                    $bucket = 'sides';
+                }
             }
             $promotions[$parentId][$bucket][] = $product;
         }
