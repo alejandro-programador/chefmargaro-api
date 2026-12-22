@@ -645,7 +645,8 @@ class XetuxCatalogueService
             ->map(function ($product) use ($familyId) {
                 $description = trim((string) ($product['productDescription'] ?? ''));
                 $name = trim((string) ($product['productName'] ?? ''));
-                $label = $description !== '' ? $description : $name;
+                // Varios productos comparten la misma description (ej. «COCA COLA 1.5 L»): lo que los distingue es el name.
+                $label = $name !== '' ? $name : $description;
                 $productId = (int) ($product['productId'] ?? 0);
                 $net = round((float) ($product['productSalePriceNet'] ?? $this->netPriceFromRaw($product)), 8);
                 $price = round((float) ($product['productSalePriceBaseWithTax'] ?? 0), 2);

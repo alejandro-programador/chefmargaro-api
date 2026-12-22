@@ -62,6 +62,25 @@ class DrinkFamilyExtraTest extends TestCase
         $this->assertSame([], app(XetuxCatalogueService::class)->flavorsForFamily(99));
     }
 
+    public function test_family_flavors_use_the_product_name_when_descriptions_repeat(): void
+    {
+        $catalogue = [
+            'success' => true,
+            'data' => [
+                'families' => [['id' => '31', 'name' => 'Refresco 1L', 'familyTree' => 'Bebidas/Refresco 1L']],
+                'products' => [
+                    ['id' => '112', 'name' => 'CHINOTTO 1L', 'description' => 'COCA COLA 1.5 L', 'sku' => 'XPBOD2604000020', 'familyId' => '31', 'priceNet' => '1.29310345'],
+                    ['id' => '113', 'name' => 'GOLDEN MANZANITA 1L', 'description' => 'COCA COLA 1.5 L', 'sku' => 'XPBOD2604000022', 'familyId' => '31', 'priceNet' => '1.29310345'],
+                ],
+            ],
+        ];
+        Http::fake(['xetux.test/*' => Http::response($catalogue)]);
+
+        $names = collect(app(XetuxCatalogueService::class)->flavorsForFamily(31))->pluck('name')->all();
+
+        $this->assertSame(['CHINOTTO 1L', 'GOLDEN MANZANITA 1L'], $names);
+    }
+
     public function test_checkout_line_keeps_selected_flavor_for_xetux(): void
     {
         $extra = Extra::create([
