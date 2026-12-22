@@ -18,7 +18,7 @@ class OrderObserver
     {
         FirebaseRealtimeNotifier::notifyOrderChanged($order);
 
-        // Incluye el pago aprobado: PaymentController pasa la orden a payment_verified.
+        // Incluye el pago aprobado: PaymentController pasa la orden a preparing.
         // El pago rechazado lo avisa PaymentObserver.
         if ($order->wasChanged('order_status')) {
             RayoflowNotifier::orderStatusChanged($order);

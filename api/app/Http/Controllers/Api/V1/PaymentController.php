@@ -532,7 +532,8 @@ class PaymentController extends Controller
             $changes = ['payment_status' => $payment->payment_status];
             // Confirmar el efectivo pre-aprobado no regresa un pedido que la cocina ya avanzó.
             if (! PaymentStatuses::releasesOrder($previousStatus)) {
-                $changes['order_status'] = 'payment_verified';
+                // Pago aprobado: la orden entra directo a «iniciar preparación».
+                $changes['order_status'] = \App\Support\OrderStatus::PREPARING;
             }
             $order->update($changes);
 
