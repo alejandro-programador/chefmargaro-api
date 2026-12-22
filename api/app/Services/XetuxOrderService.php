@@ -1632,6 +1632,9 @@ class XetuxOrderService
                 'shipping_cost' => (float) ($order->shipping_cost ?? 0),
                 'phone' => (string) ($order->customer_phone ?? ''),
                 'cedula' => (string) ($order->customer_cedula ?? ''),
+                // Sin esto el pedido guardado salía sin dirección ni referencia hacia Xetux.
+                'delivery_address' => (string) ($order->delivery_address ?? ''),
+                'reference_point' => (string) ($order->delivery_reference ?? ''),
             ]
         );
 
