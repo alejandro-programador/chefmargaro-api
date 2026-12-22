@@ -134,4 +134,29 @@ class XetuxOrderIdTest extends TestCase
 
         return $method->invoke($service, $localOrderId);
     }
+
+    public function test_customer_comment_goes_in_the_order_header_notes_only(): void
+    {
+        config(['xetux.api_key' => null]);
+
+        $order = new Order(['total_amount' => 7, 'notes' => 'Sin aderezo en la ración de camarones']);
+        $order->order_id = 17;
+        $customer = new Customer(['name' => 'Ana Perez', 'email' => 'ana@example.com']);
+        $customer->customer_id = 3;
+
+        $payload = app(XetuxOrderService::class)->buildPayload($order, $customer, [[
+            'type' => 'combo',
+            'combo_id' => 9,
+            'name' => 'Combo Pequeñin',
+            'xetux_product_id' => 46,
+            'quantity' => 1,
+            'unit_price' => 7,
+            'combinaciones' => [],
+            'rollsConQuesoCremaCebollin' => false,
+            'rollsConSesamo' => false,
+        ]], ['delivery_address' => 'Calle 1', 'reference_point' => 'Frente al parque']);
+
+        $this->assertSame('Sin aderezo en la ración de camarones', $payload['orders'][0]['notes']);
+        $this->assertSame('', $payload['orders'][0]['body'][0]['notes']);
+    }
 }

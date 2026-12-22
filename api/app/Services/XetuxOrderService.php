@@ -52,7 +52,8 @@ class XetuxOrderService
         $firstName = $nameParts[0] ?? 'Cliente';
         $lastName = $nameParts[1] ?? '.';
 
-        $notes = trim((string) ($checkoutMeta['notes'] ?? $order->notes ?? ''));
+        $customerComment = trim((string) ($checkoutMeta['notes'] ?? $order->notes ?? ''));
+        $notes = $customerComment;
         if ($checkoutMeta['delivery_address'] ?? null) {
             $notes = trim($notes."\nEntrega: ".$checkoutMeta['delivery_address']);
         }
@@ -67,7 +68,7 @@ class XetuxOrderService
             $phone = trim((string) ($order->customer_phone ?? ''));
         }
 
-        return $this->blankNotes([
+        $payload = $this->blankNotes([
             'keyXpos' => (string) config('xetux.key_xpos'),
             'keyXpedidos' => config('xetux.key_xpedidos'),
             'xposOrderNumber' => (string) config('xetux.xpos_order_number', '1'),
@@ -108,10 +109,15 @@ class XetuxOrderService
             'ordersCount' => 1,
             'dateSynch' => (int) now()->format('YmdHis'),
         ]);
+
+        // La comanda imprime el notes de la cabecera: solo viaja el comentario del cliente.
+        $payload['orders'][0]['notes'] = $customerComment;
+
+        return $payload;
     }
 
     /**
-     * Xetux recibe la misma estructura, con cada notes vacío.
+     * Xetux recibe la misma estructura, con cada notes vacío (el comentario del cliente se pone aparte).
      *
      * @param  array<string, mixed>  $node
      * @return array<string, mixed>
