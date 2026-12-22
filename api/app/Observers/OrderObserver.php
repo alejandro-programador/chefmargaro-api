@@ -3,13 +3,21 @@
 namespace App\Observers;
 
 use App\Models\Order;
+use App\Services\FirebaseRealtimeNotifier;
 use App\Services\RayoflowNotifier;
 use Illuminate\Support\Facades\Log;
 
 class OrderObserver
 {
+    public function created(Order $order): void
+    {
+        FirebaseRealtimeNotifier::notifyOrderChanged($order);
+    }
+
     public function updated(Order $order): void
     {
+        FirebaseRealtimeNotifier::notifyOrderChanged($order);
+
         // Incluye el pago aprobado: PaymentController pasa la orden a payment_verified.
         // El pago rechazado lo avisa PaymentObserver.
         if ($order->wasChanged('order_status')) {

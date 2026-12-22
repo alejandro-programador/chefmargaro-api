@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use App\Models\Order;
 use App\Models\Payment;
 use App\Services\FirebaseRealtimeNotifier;
 use Illuminate\Support\Facades\Http;
@@ -39,6 +40,23 @@ class FirebaseRealtimeNotifierTest extends TestCase
                 && (int) ($data['order_id'] ?? 0) === 99
                 && isset($data['created_at']);
         });
+    }
+
+    public function test_posts_order_event_to_the_orders_node(): void
+    {
+        config([
+            'services.firebase.enabled' => true,
+            'services.firebase.database_url' => 'https://chef-margaro-e-c-default-rtdb.firebaseio.com',
+            'services.firebase.auth_token' => '',
+        ]);
+        Http::fake(['*' => Http::response(['name' => '-k'], 200)]);
+
+        $order = new Order();
+        $order->order_id = 471;
+        FirebaseRealtimeNotifier::notifyOrderChanged($order);
+
+        Http::assertSent(fn ($request) => $request->url() === 'https://chef-margaro-e-c-default-rtdb.firebaseio.com/orders.json'
+            && (int) ($request->data()['order_id'] ?? 0) === 471);
     }
 
     public function test_skips_when_disabled(): void
