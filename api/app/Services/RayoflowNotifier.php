@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Order;
 use App\Models\Payment;
+use App\Support\OrderComanda;
 use App\Support\OrderStatus;
 use App\Support\PaymentStatusLink;
 use App\Support\PublicStorageUrl;
@@ -220,6 +221,8 @@ class RayoflowNotifier
             'phone' => $order->customer_phone ?: ($order->customer?->phone ?? null),
             'amount' => (string) $order->total_amount,
             'detail' => implode(', ', $lines),
+            // Comanda completa (rolls, salsas, bebidas, preferencias) para el verificador.
+            'comanda' => OrderComanda::text($order),
             'delivery_address' => $address,
             'xetux_tracking' => $tracking ?: $order->xetux_tracking_number,
             'status' => $status,
