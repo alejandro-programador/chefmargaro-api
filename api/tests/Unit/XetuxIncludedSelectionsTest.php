@@ -323,4 +323,34 @@ class XetuxIncludedSelectionsTest extends TestCase
         $this->assertStringContainsString('Sin sésamo.', $products->first()['notes']);
         $this->assertStringContainsString('Con cebollín y queso crema.', $line['notes']);
     }
+
+    public function test_family_combo_sends_its_sides_so_xetux_does_not_flag_it_incomplete(): void
+    {
+        $service = new XetuxOrderService(new XetuxCatalogueService);
+        $coleslaw = ['id' => 119, 'name' => 'COLESLAW FAMILIAR 250 G', 'sku' => 'XPRO1', 'combo' => false];
+        $papas = ['id' => 120, 'name' => 'RACION PAPAS FRITAS 300 GR', 'sku' => 'XPRO2', 'combo' => false];
+        $coca = ['id' => 3, 'name' => 'COCA COLA 1.5 L', 'sku' => 'XPRO3', 'combo' => false];
+
+        $line = $service->mapComboBodyLine([
+            'xetux_product_id' => 150,
+            'name' => 'Combo Familiar',
+            'quantity' => 2,
+            'unit_price' => 18.97,
+            'combinaciones' => [],
+            'included_drink' => ['product_name' => 'COCA COLA 1.5 L', 'quantity' => 1, 'xetux_product_id' => 3],
+        ], [], [
+            'productsById' => [
+                150 => ['id' => 150, 'name' => 'COMBO FAMILIAR', 'sku' => 'XPROM1', 'combo' => true],
+            ],
+            'additionalsByName' => [],
+            'categoryByAdditionalId' => [],
+            'promotions' => [150 => ['sides' => [$coleslaw, $papas], 'drinks' => [$coca]]],
+        ]);
+
+        $ids = collect($line['products'])->pluck('id')->all();
+        $this->assertContains(119, $ids);
+        $this->assertContains(120, $ids);
+        $this->assertContains(3, $ids);
+        $this->assertSame(2, collect($line['products'])->firstWhere('id', 119)['quantity']);
+    }
 }

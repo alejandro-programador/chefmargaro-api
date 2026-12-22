@@ -663,6 +663,7 @@ class XetuxOrderService
             'sauces' => [],
             'drinks' => [],
             'toppings' => [],
+            'sides' => [],
         ];
 
         $nested = [];
@@ -722,6 +723,14 @@ class XetuxOrderService
                 $selection['quantity'] * $comboQty,
                 round((float) ($selection['product']['net_price'] ?? 0), 8)
             );
+        }
+
+        // Guarniciones (papas, coleslaw): vienen incluidas en la promoción. Si no se
+        // mandan, Xetux marca el combo en amarillo y no deja enviar la orden.
+        foreach ($groups['sides'] as $side) {
+            if ((int) ($side['id'] ?? 0) > 0) {
+                $nested[] = $this->nestedCatalogProduct($side, $comboQty, 0);
+            }
         }
 
         foreach ($comboLine['included_sauces'] ?? [] as $sauce) {
@@ -1431,6 +1440,8 @@ class XetuxOrderService
                 $bucket = 'rolls';
             } elseif (str_contains($familyName, 'SALSA')) {
                 $bucket = 'sauces';
+            } elseif (str_contains($familyName, 'GUARNICION')) {
+                $bucket = 'sides';
             } elseif (str_contains($familyName, 'TOPPING') || str_contains($familyName, 'RACION')) {
                 $bucket = 'toppings';
             }
