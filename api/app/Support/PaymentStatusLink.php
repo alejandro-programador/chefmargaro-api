@@ -36,7 +36,7 @@ final class PaymentStatusLink
     {
         $publicBase = config('app.public_url') ?: config('app.url');
         $apiBase = rtrim((string) config('app.api_url'), '/');
-        $statusPagePath = '/'.ltrim((string) config('app.payment_status_page_path', '/payment-status.html'), '/');
+        $statusPagePath = '/'.ltrim((string) config('app.payment_status_page_path', '/estado-pago'), '/');
 
         return rtrim((string) $publicBase, '/').$statusPagePath
             .'?token='.$token

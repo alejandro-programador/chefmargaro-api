@@ -44,15 +44,15 @@ class RayoflowOrderSyncTest extends TestCase
     public function test_payment_link_is_only_built_when_the_payment_has_a_token(): void
     {
         config([
-            'app.public_url' => 'https://theweb.chefmargaro.com',
-            'app.api_url' => 'https://webapi.chefmargaro.com/api/v1',
-            'app.payment_status_page_path' => '/payment-status.html',
+            'app.public_url' => 'https://chefmargaro.com',
+            'app.api_url' => 'https://api.chefmargaro.com/api/v1',
+            'app.payment_status_page_path' => '/estado-pago',
         ]);
 
         $this->assertNull(PaymentStatusLink::existing(new Payment(), 7));
         $this->assertNull(PaymentStatusLink::existing(null, 7));
         $this->assertSame(
-            'https://theweb.chefmargaro.com/payment-status.html?token=abc&api_base=https%3A%2F%2Fwebapi.chefmargaro.com%2Fapi%2Fv1&amount=7',
+            'https://chefmargaro.com/estado-pago?token=abc&api_base=https%3A%2F%2Fapi.chefmargaro.com%2Fapi%2Fv1&amount=7',
             PaymentStatusLink::existing(new Payment(['status_view_token' => 'abc']), 7)
         );
     }

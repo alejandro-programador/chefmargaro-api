@@ -65,7 +65,7 @@ class PaymentController extends Controller
 
         $publicBase = config('app.public_url') ?: config('app.url');
         $apiBase = rtrim((string) config('app.api_url'), '/');
-        $statusPagePath = '/'.ltrim((string) config('app.payment_status_page_path', '/webapp/payment-status.html'), '/');
+        $statusPagePath = '/'.ltrim((string) config('app.payment_status_page_path', '/estado-pago'), '/');
         $displayAmount = $payment->order?->total_amount ?? $payment->reported_amount ?? $validated['amount'];
         $statusUrl = rtrim((string) $publicBase, '/').$statusPagePath
             .'?token='.$payment->status_view_token

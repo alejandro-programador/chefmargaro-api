@@ -66,7 +66,7 @@ return [
     |
     */
 
-    'public_url' => env('APP_PUBLIC_URL'),
+    'public_url' => env('APP_PUBLIC_URL', 'https://chefmargaro.com'),
 
     // Dirección de la tienda: de aquí salen los enlaces de seguimiento que ve el cliente.
     'frontend_url' => env('FRONTEND_URL', 'https://chefmargaro.com'),
@@ -108,7 +108,7 @@ return [
     |
     */
 
-    'payment_status_page_path' => env('PAYMENT_STATUS_PAGE_PATH', '/webapp/payment-status.html'),
+    'payment_status_page_path' => env('PAYMENT_STATUS_PAGE_PATH', '/estado-pago'),
 
     /*
     |--------------------------------------------------------------------------
