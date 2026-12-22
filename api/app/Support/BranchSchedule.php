@@ -19,7 +19,7 @@ class BranchSchedule
 
     public const PAUSED = 'paused';
 
-    public const DEFAULT_CLOSING_SOON = '⏰ ¡Nos queda {minutos}! Cerramos cocina a las {cierre}. Pide tus rolls antes de esa hora para que alcancemos a prepararte tu pedido.';
+    public const DEFAULT_CLOSING_SOON = '⏰ ¡Nos queda {minutos}! Cerramos cocina a las {cierre} Pide tus rolls antes de esa hora para que alcancemos a prepararte tu pedido.';
 
     public const DEFAULT_CLOSED_CHECKOUT = 'Nuestro proceso de pedidos cerró a las {cierre}, pero puedes ir armando tu carrito para mañana. ¡Te esperamos con el sushi bien fresco! 🥢';
 
