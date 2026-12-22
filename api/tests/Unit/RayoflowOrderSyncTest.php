@@ -34,11 +34,11 @@ class RayoflowOrderSyncTest extends TestCase
 
     public function test_admin_link_opens_the_order_in_the_panel(): void
     {
-        config(['services.rayoflow.admin_url' => 'https://theadmin.chefmargaro.com/']);
+        config(['services.rayoflow.admin_url' => 'https://admin.chefmargaro.com/']);
         $order = new Order();
         $order->order_id = 446;
 
-        $this->assertSame('https://theadmin.chefmargaro.com/orders?pedido=446', RayoflowNotifier::adminOrderUrl($order));
+        $this->assertSame('https://admin.chefmargaro.com/orders?pedido=446', RayoflowNotifier::adminOrderUrl($order));
     }
 
     public function test_payment_link_is_only_built_when_the_payment_has_a_token(): void

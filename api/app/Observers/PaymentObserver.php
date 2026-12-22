@@ -10,7 +10,7 @@ class PaymentObserver
 {
     public function created(Payment $payment): void
     {
-        // Chatbot y API: theadmin /payments escucha Firebase RTDB.
+        // Chatbot y API: admin /payments escucha Firebase RTDB.
         FirebaseRealtimeNotifier::notifyNewPayment($payment);
     }
 

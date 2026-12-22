@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Avisa al panel (theadmin) por Firebase RTDB cuando hay un pago nuevo.
+ * Avisa al panel (admin) por Firebase RTDB cuando hay un pago nuevo.
  * Equivale a notifyNewPayment() de theweb, para que el chatbot también
  * refresque /payments sin F5.
  */

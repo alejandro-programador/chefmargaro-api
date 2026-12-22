@@ -133,7 +133,7 @@ class RayoflowNotifier
 
     public static function adminOrderUrl(Order $order): string
     {
-        $base = rtrim((string) config('services.rayoflow.admin_url', 'https://theadmin.chefmargaro.com'), '/');
+        $base = rtrim((string) config('services.rayoflow.admin_url', 'https://admin.chefmargaro.com'), '/');
 
         return $base.'/orders?pedido='.$order->order_id;
     }
