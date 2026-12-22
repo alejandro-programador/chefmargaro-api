@@ -30,6 +30,18 @@ class Branch extends Model
         'name',
         'address',
         'phone',
+        'opens_at',
+        'closes_at',
+        'warning_minutes',
+        'orders_paused',
+        'msg_closing_soon',
+        'msg_closed_checkout',
+        'msg_resting',
+    ];
+
+    protected $casts = [
+        'orders_paused' => 'boolean',
+        'warning_minutes' => 'integer',
     ];
 
     /**

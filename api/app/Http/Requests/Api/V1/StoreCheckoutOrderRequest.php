@@ -94,6 +94,9 @@ class StoreCheckoutOrderRequest extends FormRequest
             if ($branch && ! \App\Support\BranchAvailability::isEnabled($branch->name)) {
                 $validator->errors()->add('branch_id', 'La sede '.$branch->name.' todavía no recibe pedidos. Muy pronto estará disponible.');
             }
+            if ($branch && ! \App\Support\BranchSchedule::status($branch)['can_order']) {
+                $validator->errors()->add('branch_id', \App\Support\BranchSchedule::status($branch)['messages']['closed_checkout']);
+            }
             foreach ($this->input('cart_lines', []) as $index => $line) {
                 if (! is_array($line)) {
                     continue;

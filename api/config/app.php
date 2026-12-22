@@ -120,6 +120,9 @@ return [
 
     'timezone' => 'UTC',
 
+    // Hora en que se calcula el horario de pedidos de cada sede.
+    'business_timezone' => env('BUSINESS_TIMEZONE', 'America/Caracas'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration
