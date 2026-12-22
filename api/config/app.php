@@ -68,6 +68,9 @@ return [
 
     'public_url' => env('APP_PUBLIC_URL'),
 
+    // Dirección de la tienda: de aquí salen los enlaces de seguimiento que ve el cliente.
+    'frontend_url' => env('FRONTEND_URL', 'https://chefmargaro.com'),
+
     // Sedes que reciben pedidos (App\Support\BranchAvailability). Vacío = todas.
     'enabled_branches' => env('ENABLED_BRANCHES'),
 
