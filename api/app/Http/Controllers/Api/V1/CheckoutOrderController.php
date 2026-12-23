@@ -49,6 +49,7 @@ class CheckoutOrderController extends Controller
 
         try {
             $this->ensureOrderContactColumns();
+            $this->ensureOrderInvoiceColumns();
             $this->ensureOrderShippingColumn();
             $this->ensureOrderDeliveryColumns();
             $this->ensurePaymentCashColumn();
@@ -74,7 +75,7 @@ class CheckoutOrderController extends Controller
                     'customer_phone' => trim((string) ($data['customer']['phone'] ?? '')) ?: null,
                     'customer_cedula' => preg_replace('/\D+/', '', (string) ($data['customer']['cedula'] ?? '')) ?: null,
                     'shipping_cost' => round((float) ($data['shipping_cost'] ?? 0), 2),
-                ] + $this->deliveryLocation($data));
+                ] + $this->invoiceFields($data) + $this->deliveryLocation($data));
 
                 foreach ($cartLines as $line) {
                     $this->createOrderItem($order->order_id, $line);
@@ -146,6 +147,41 @@ class CheckoutOrderController extends Controller
             $table->string('customer_phone', 30)->nullable();
             $table->string('customer_cedula', 20)->nullable();
         });
+    }
+
+    protected function ensureOrderInvoiceColumns(): void
+    {
+        if (Schema::hasColumn('orders', 'invoice_requested')) {
+            return;
+        }
+
+        Schema::table('orders', function (Blueprint $table) {
+            $table->boolean('invoice_requested')->default(false);
+            $table->string('invoice_rif', 30)->nullable();
+            $table->string('invoice_name', 150)->nullable();
+            $table->string('invoice_phone', 30)->nullable();
+        });
+    }
+
+    /**
+     * Datos de la factura personalizada; solo se guardan si el cliente la pidió.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function invoiceFields(array $data): array
+    {
+        $invoice = $data['invoice'] ?? [];
+        if (empty($invoice['requested'])) {
+            return ['invoice_requested' => false];
+        }
+
+        return [
+            'invoice_requested' => true,
+            'invoice_rif' => strtoupper(trim((string) ($invoice['rif'] ?? ''))) ?: null,
+            'invoice_name' => trim((string) ($invoice['name'] ?? '')) ?: null,
+            'invoice_phone' => trim((string) ($invoice['phone'] ?? '')) ?: null,
+        ];
     }
 
     protected function ensureOrderDeliveryColumns(): void

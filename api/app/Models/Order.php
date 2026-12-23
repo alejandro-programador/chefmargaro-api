@@ -38,6 +38,10 @@ class Order extends Model
         'notes',
         'customer_phone',
         'customer_cedula',
+        'invoice_requested',
+        'invoice_rif',
+        'invoice_name',
+        'invoice_phone',
         'shipping_cost',
         'delivery_address',
         'delivery_reference',
@@ -59,6 +63,7 @@ class Order extends Model
         return [
             'order_date' => 'datetime',
             'total_amount' => 'decimal:2',
+            'invoice_requested' => 'boolean',
         ];
     }
 
