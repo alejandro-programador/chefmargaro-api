@@ -135,7 +135,7 @@ class XetuxOrderIdTest extends TestCase
         return $method->invoke($service, $localOrderId);
     }
 
-    public function test_customer_comment_is_copied_to_every_notes(): void
+    public function test_customer_comment_is_printed_once_in_the_first_line(): void
     {
         config(['xetux.api_key' => null]);
 

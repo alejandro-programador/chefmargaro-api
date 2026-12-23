@@ -110,28 +110,20 @@ class XetuxOrderService
             'dateSynch' => (int) now()->format('YmdHis'),
         ]);
 
-        // El comentario del cliente va igual en todos los notes (cabecera y líneas), como pidió Xetux.
-        return $this->fillNotes($payload, $customerComment);
-    }
-
-    /**
-     * Copia el mismo texto en cada atributo notes del payload.
-     *
-     * @param  array<string, mixed>  $node
-     * @return array<string, mixed>
-     */
-    protected function fillNotes(array $node, string $comment): array
-    {
-        if (array_key_exists('notes', $node)) {
-            $node['notes'] = $comment;
-        }
-        foreach ($node as $key => $value) {
-            if (is_array($value)) {
-                $node[$key] = $this->fillNotes($value, $comment);
+        // El comentario viaja en la cabecera y una sola vez en la comanda impresa:
+        // Xetux imprime el notes de cada línea, así que va solo en la primera.
+        $payload['orders'][0]['notes'] = $customerComment;
+        if ($customerComment !== '' && ! empty($payload['orders'][0]['body'][0])) {
+            $first = &$payload['orders'][0]['body'][0];
+            if (! empty($first['products'][0])) {
+                $first['products'][0]['notes'] = $customerComment;
+            } else {
+                $first['notes'] = $customerComment;
             }
+            unset($first);
         }
 
-        return $node;
+        return $payload;
     }
 
     /**
