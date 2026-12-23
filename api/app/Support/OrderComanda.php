@@ -40,7 +40,7 @@ class OrderComanda
             ? $snapshot['combinaciones']
             : $combinaciones;
 
-        $name = $item->product?->name ?? $item->combo?->name ?? $item->extra?->name ?? ($snapshot['product_name'] ?? 'Item');
+        $name = $item->product?->name ?? $item->combo?->name ?? $item->extra?->title ?? ($snapshot['product_name'] ?? 'Item');
         $lines = [(int) ($item->quantity ?? 1).' x '.trim((string) $name)];
 
         if (! empty($snapshot['bebida'])) {

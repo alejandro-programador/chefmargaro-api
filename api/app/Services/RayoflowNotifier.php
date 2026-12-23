@@ -189,7 +189,7 @@ class RayoflowNotifier
             ->map(function ($item) {
                 $name = $item->product?->name
                     ?? $item->combo?->name
-                    ?? $item->extra?->name
+                    ?? $item->extra?->title
                     ?? 'Item';
 
                 return trim($name.' x'.(int) ($item->quantity ?? 1));
