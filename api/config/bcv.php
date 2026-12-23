@@ -13,9 +13,14 @@ return [
 
     'url' => env('BCV_URL', 'https://www.bcv.org.ve/'),
 
-    'timeout' => (int) env('BCV_TIMEOUT', 30),
+    'timeout' => (int) env('BCV_TIMEOUT', 10),
 
     'verify_ssl' => env('BCV_VERIFY_SSL', false),
+
+    // Respaldo cuando el servidor no puede leer bcv.org.ve: tasa oficial del BCV por API pública.
+    'fallback_url' => env('BCV_FALLBACK_URL', 'https://ve.dolarapi.com/v1'),
+
+    'fallback_timeout' => (int) env('BCV_FALLBACK_TIMEOUT', 10),
 
     'cache_ttl' => (int) env('BCV_CACHE_TTL', 3600),
 

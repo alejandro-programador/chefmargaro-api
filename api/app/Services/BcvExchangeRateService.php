@@ -6,7 +6,9 @@ use DOMDocument;
 use DOMXPath;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
+use Throwable;
 
 class BcvExchangeRateService
 {
@@ -18,10 +20,67 @@ class BcvExchangeRateService
         $ttl = (int) config('bcv.cache_ttl', 3600);
 
         if ($ttl > 0) {
-            return Cache::remember('bcv.exchange_rates', $ttl, fn () => $this->scrape());
+            return Cache::remember('bcv.exchange_rates', $ttl, fn () => $this->resolve());
         }
 
-        return $this->scrape();
+        return $this->resolve();
+    }
+
+    /**
+     * Página del BCV; si falla (el servidor no llega o la bloquean), una API pública con la tasa oficial
+     * del BCV; si también falla, la última tasa buena guardada para que el pago no quede bloqueado.
+     *
+     * @return array{usd: string, eur: string, date: string, usd_value: ?float, eur_value: ?float}
+     */
+    private function resolve(): array
+    {
+        try {
+            $rates = $this->scrape();
+        } catch (Throwable $e) {
+            Log::warning('BCV: no se pudo leer la página, se usa la API de respaldo.', ['error' => $e->getMessage()]);
+            try {
+                $rates = $this->fetchFallback();
+            } catch (Throwable $fallbackError) {
+                Log::error('BCV: falló también la API de respaldo.', ['error' => $fallbackError->getMessage()]);
+                $last = Cache::get('bcv.exchange_rates.last');
+                if (is_array($last) && ($last['eur_value'] ?? null)) {
+                    return $last;
+                }
+                throw new RuntimeException('No se pudo obtener la tasa del BCV.');
+            }
+        }
+
+        Cache::put('bcv.exchange_rates.last', $rates, now()->addDays(14));
+
+        return $rates;
+    }
+
+    /**
+     * @return array{usd: string, eur: string, date: string, usd_value: ?float, eur_value: ?float}
+     */
+    private function fetchFallback(): array
+    {
+        $base = rtrim((string) config('bcv.fallback_url', 'https://ve.dolarapi.com/v1'), '/');
+        $timeout = (int) config('bcv.fallback_timeout', 10);
+
+        $usd = Http::timeout($timeout)->acceptJson()->get($base.'/dolares/oficial')->throw()->json();
+        $eur = Http::timeout($timeout)->acceptJson()->get($base.'/euros/oficial')->throw()->json();
+
+        $usdValue = isset($usd['promedio']) ? (float) $usd['promedio'] : null;
+        $eurValue = isset($eur['promedio']) ? (float) $eur['promedio'] : null;
+        if (! $usdValue || ! $eurValue) {
+            throw new RuntimeException('La API de respaldo no trajo las tasas.');
+        }
+
+        $updated = (string) ($eur['fechaActualizacion'] ?? $usd['fechaActualizacion'] ?? '');
+
+        return [
+            'usd' => number_format($usdValue, 8, ',', ''),
+            'eur' => number_format($eurValue, 8, ',', ''),
+            'date' => $updated !== '' ? substr($updated, 0, 10) : '',
+            'usd_value' => $usdValue,
+            'eur_value' => $eurValue,
+        ];
     }
 
     /**
