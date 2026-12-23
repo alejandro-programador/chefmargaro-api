@@ -126,10 +126,13 @@ class PanelAccessController extends Controller
 
         $payload = $request->validate([
             'id' => ['required', 'integer'],
-            'status' => ['required', 'in:approved,rejected'],
+            'status' => ['required', 'in:approved,rejected,paused,resumed,revoked'],
         ]);
 
-        $result = $this->access->decide((int) $payload['id'], $payload['status'], $superAdmin);
+        // Pausar, reactivar y revocar actúan sobre un acceso ya autorizado; autorizar y rechazar, sobre uno pendiente.
+        $result = in_array($payload['status'], ['paused', 'resumed', 'revoked'], true)
+            ? $this->access->manage((int) $payload['id'], $payload['status'], $superAdmin)
+            : $this->access->decide((int) $payload['id'], $payload['status'], $superAdmin);
         if (! $result['ok']) {
             return response()->json(['message' => $result['message']], $result['status'] ?? 422);
         }

@@ -20,6 +20,10 @@ class PanelAccessService
 
     public const MSG_KICKED = 'Esta cuenta se abrió en otro dispositivo. Tu sesión se cerró.';
 
+    public const MSG_REVOKED = 'El superadmin revocó el acceso de este dispositivo. Tu sesión se cerró.';
+
+    public const MSG_PAUSED = 'Tu acceso está en pausa. Vuelve a funcionar cuando el superadmin lo reactive.';
+
     public function tablesReady(): bool
     {
         return AdminTables::has('panel_access_requests') && AdminTables::has('panel_active_sessions');
@@ -163,7 +167,7 @@ class PanelAccessService
     {
         return PanelAccessRequest::query()
             ->with(['user.role', 'user.branch'])
-            ->whereIn('status', ['pending', 'approved', 'rejected'])
+            ->whereIn('status', ['pending', 'approved', 'paused', 'revoked', 'rejected'])
             ->orderByDesc('id')
             ->limit(100)
             ->get()
@@ -223,7 +227,7 @@ class PanelAccessService
 
         PanelAccessRequest::query()
             ->where('user_id', $row->user_id)
-            ->where('status', 'approved')
+            ->whereIn('status', ['approved', 'paused'])
             ->where('id', '!=', $row->id)
             ->update([
                 'status' => 'revoked',
@@ -253,10 +257,69 @@ class PanelAccessService
     }
 
     /**
+     * Sobre un acceso ya autorizado: pausarlo, reactivarlo o revocarlo.
+     *
+     * @return array{ok: bool, message: string, status?: int}
+     */
+    public function manage(int $requestId, string $action, User $superAdmin): array
+    {
+        $row = PanelAccessRequest::query()->find($requestId);
+        if (! $row) {
+            return ['ok' => false, 'message' => 'Solicitud no encontrada.', 'status' => 404];
+        }
+
+        $allowedFrom = [
+            'paused' => ['approved'],
+            'resumed' => ['paused'],
+            'revoked' => ['approved', 'paused'],
+        ];
+        if (! in_array($row->status, $allowedFrom[$action] ?? [], true)) {
+            return ['ok' => false, 'message' => 'Ese acceso ya no está en un estado que permita este cambio.', 'status' => 422];
+        }
+
+        if ($action === 'paused') {
+            $row->status = 'paused';
+        } elseif ($action === 'resumed') {
+            $row->status = 'approved';
+            PanelActiveSession::query()->updateOrCreate(
+                ['user_id' => $row->user_id],
+                [
+                    'request_id' => $row->id,
+                    'device_id' => $row->device_id,
+                    'session_token' => $row->session_token,
+                    'updated_at' => now(),
+                ]
+            );
+        } else {
+            $row->status = 'revoked';
+            PanelActiveSession::query()
+                ->where('user_id', $row->user_id)
+                ->where('request_id', $row->id)
+                ->delete();
+        }
+
+        $row->decided_by = $superAdmin->user_id;
+        $row->decided_at = now();
+        $row->save();
+        FirebasePanelAccessNotifier::notifyRequest((int) $row->id, $row->status, (int) $row->user_id);
+
+        return ['ok' => true, 'message' => [
+            'paused' => 'Acceso pausado.',
+            'resumed' => 'Acceso reactivado.',
+            'revoked' => 'Acceso revocado.',
+        ][$action]];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function sessionCheck(string $sessionToken, string $deviceId): array
     {
+        $paused = PanelAccessRequest::query()->where('session_token', $sessionToken)->where('status', 'paused')->exists();
+        if ($paused) {
+            return ['access' => 'paused', 'message' => self::MSG_PAUSED];
+        }
+
         $active = PanelActiveSession::query()->where('session_token', $sessionToken)->first();
         if ($active && hash_equals((string) $active->device_id, $deviceId)) {
             return ['access' => 'granted'];
@@ -267,7 +330,10 @@ class PanelAccessService
         if (! $active && ! $row) {
             return ['access' => 'granted'];
         }
-        if ($row && in_array($row->status, ['revoked', 'rejected', 'cancelled'], true)) {
+        if ($row && $row->status === 'revoked') {
+            return ['access' => 'revoked', 'message' => self::MSG_REVOKED];
+        }
+        if ($row && in_array($row->status, ['rejected', 'cancelled'], true)) {
             return ['access' => 'revoked', 'message' => self::MSG_KICKED];
         }
 
