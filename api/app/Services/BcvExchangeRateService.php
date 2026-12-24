@@ -109,13 +109,32 @@ class BcvExchangeRateService
             throw new RuntimeException('No se encontraron las tasas en la página del BCV.');
         }
 
+        // La página puede traer ya la tasa del próximo día hábil (Fecha Valor futura): esa no rige todavía.
+        $valueDate = $this->extractValueDate($xpath);
+        if ($valueDate !== null && $valueDate > now('America/Caracas')->toDateString()) {
+            throw new RuntimeException('La página del BCV trae la tasa que rige desde el '.$valueDate.'; todavía no aplica.');
+        }
+
         return [
             'usd' => $usd ?? '',
             'eur' => $eur ?? '',
-            'date' => $date ?? '',
+            'date' => $valueDate ?? ($date ?? ''),
             'usd_value' => $this->parseRate($usd),
             'eur_value' => $this->parseRate($eur),
         ];
+    }
+
+    /** Fecha Valor de la página (AAAA-MM-DD), o null si no se encuentra. */
+    private function extractValueDate(DOMXPath $xpath): ?string
+    {
+        $nodes = $xpath->query('//span[@property="dc:date"]/@content');
+        if ($nodes === false || $nodes->length === 0) {
+            return null;
+        }
+
+        $raw = trim((string) $nodes->item(0)?->nodeValue);
+
+        return preg_match('/^(\d{4}-\d{2}-\d{2})/', $raw, $m) === 1 ? $m[1] : null;
     }
 
     private function httpClient(): \Illuminate\Http\Client\PendingRequest
@@ -161,8 +180,9 @@ class BcvExchangeRateService
             return null;
         }
 
-        // Formato BCV: coma como separador decimal (ej. 235,67230000)
-        $normalized = str_replace(',', '.', trim($rate));
+        // Formato BCV: punto de miles y coma decimal (ej. 235,67230000 o 1.012,83000642)
+        $normalized = str_replace('.', '', trim($rate));
+        $normalized = str_replace(',', '.', $normalized);
         $normalized = preg_replace('/[^\d.]/', '', $normalized) ?? '';
 
         if ($normalized === '' || ! is_numeric($normalized)) {
