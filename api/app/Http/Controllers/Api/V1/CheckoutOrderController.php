@@ -11,6 +11,7 @@ use App\Models\Extra;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Payment;
+use App\Services\BcvExchangeRateService;
 use App\Services\RayoflowNotifier;
 use App\Services\XetuxOrderService;
 use App\Support\PaymentMethods;
@@ -53,6 +54,7 @@ class CheckoutOrderController extends Controller
             $this->ensureOrderShippingColumn();
             $this->ensureOrderDeliveryColumns();
             $this->ensurePaymentCashColumn();
+            $this->ensurePaymentRateColumns();
             [$order, $payment] = DB::transaction(function () use ($data, $request, $xetuxOrders) {
                 $customer = $this->resolveCustomer($data);
                 // Linkea combos/extras por xetux_product_id (pedidos WhatsApp/RayoFlow).
@@ -202,6 +204,38 @@ class CheckoutOrderController extends Controller
             }
             $table->decimal('delivery_longitude', 10, 7)->nullable();
         });
+    }
+
+    /**
+     * Tasa (euro BCV) del día del pago y el monto en bolívares en ese momento, para el reporte diario.
+     */
+    protected function ensurePaymentRateColumns(): void
+    {
+        if (Schema::hasColumn('payments', 'exchange_rate')) {
+            return;
+        }
+
+        Schema::table('payments', function (Blueprint $table) {
+            $table->decimal('exchange_rate', 14, 4)->nullable();
+            $table->decimal('amount_bs', 16, 2)->nullable();
+        });
+    }
+
+    /**
+     * @return array{exchange_rate: float, amount_bs: float}|array{}
+     */
+    protected function paymentRateFields(float $amount): array
+    {
+        try {
+            $rate = (float) (app(BcvExchangeRateService::class)->fetch()['eur_value'] ?? 0);
+        } catch (\Throwable $e) {
+            return [];
+        }
+        if ($rate <= 0) {
+            return [];
+        }
+
+        return ['exchange_rate' => $rate, 'amount_bs' => round($amount * $rate, 2)];
     }
 
     protected function ensurePaymentCashColumn(): void
@@ -574,6 +608,6 @@ class CheckoutOrderController extends Controller
             'proof_image_url' => $proofUrl,
             'payment_reference_number' => $method === 'mobile_payment' && $reference !== '' ? $reference : null,
             'reported_amount' => $data['total_amount'],
-        ] + ($cash !== '' ? ['cash_amount' => $cash] : []));
+        ] + ($cash !== '' ? ['cash_amount' => $cash] : []) + $this->paymentRateFields((float) $data['total_amount']));
     }
 }

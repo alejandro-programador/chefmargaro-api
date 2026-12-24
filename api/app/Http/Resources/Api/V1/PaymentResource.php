@@ -35,6 +35,8 @@ class PaymentResource extends JsonResource
             'reported_amount' => $this->reported_amount,
             'cash_amount' => $this->cash_amount,
             'change_amount' => $this->change_amount,
+            'exchange_rate' => $this->exchange_rate,
+            'amount_bs' => $this->amount_bs,
             'verifications' => $this->whenLoaded('verifications', function () {
                 return PaymentVerificationResource::collection($this->verifications);
             }),

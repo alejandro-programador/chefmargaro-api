@@ -39,6 +39,8 @@ class Payment extends Model
         'reported_amount',
         'cash_amount',
         'change_amount',
+        'exchange_rate',
+        'amount_bs',
     ];
 
     /**
@@ -52,6 +54,8 @@ class Payment extends Model
             'payment_date' => 'datetime',
             'reported_amount' => 'decimal:2',
             'change_amount' => 'float',
+            'exchange_rate' => 'float',
+            'amount_bs' => 'float',
         ];
     }
 
