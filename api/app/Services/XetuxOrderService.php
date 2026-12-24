@@ -110,17 +110,12 @@ class XetuxOrderService
             'dateSynch' => (int) now()->format('YmdHis'),
         ]);
 
-        // El comentario viaja en la cabecera y solo en la primera línea de la comanda:
-        // Xetux imprime el notes de cada línea, así que no se repite en las demás.
+        // El comentario viaja en la cabecera y una sola vez al final de la comanda:
+        // Xetux imprime el notes de cada línea justo debajo de ella, así que va en la última.
         $payload['orders'][0]['notes'] = $customerComment;
-        if ($customerComment !== '' && ! empty($payload['orders'][0]['body'][0])) {
-            // En el notes del combo (o del producto suelto) y en su primer producto anidado.
-            $first = &$payload['orders'][0]['body'][0];
-            $first['notes'] = $customerComment;
-            if (! empty($first['products'][0])) {
-                $first['products'][0]['notes'] = $customerComment;
-            }
-            unset($first);
+        $lastLine = count($payload['orders'][0]['body'] ?? []) - 1;
+        if ($customerComment !== '' && $lastLine >= 0) {
+            $payload['orders'][0]['body'][$lastLine]['notes'] = $customerComment;
         }
 
         return $payload;
