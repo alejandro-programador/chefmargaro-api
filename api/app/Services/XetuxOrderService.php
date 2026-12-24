@@ -334,11 +334,12 @@ class XetuxOrderService
                 );
             }
 
-            $body[] = $this->nestedCatalogProduct(
-                $this->resolveCatalogProduct($xetuxProductId, (string) ($extraLine['name'] ?? 'Extra'), $context),
+            $extraProduct = $this->resolveCatalogProduct($xetuxProductId, (string) ($extraLine['name'] ?? 'Extra'), $context);
+            $body[] = $this->withPromotionChildren($this->nestedCatalogProduct(
+                $extraProduct,
                 (int) ($extraLine['quantity'] ?? 1),
                 round((float) ($extraLine['unit_price'] ?? 0), 8)
-            );
+            ), $extraProduct, $context);
         }
 
         foreach ($products as $productLine) {
@@ -776,11 +777,11 @@ class XetuxOrderService
                 (string) ($extraLine['name'] ?? 'Extra'),
                 $context
             );
-            $nested[] = $this->nestedCatalogProduct(
+            $nested[] = $this->withPromotionChildren($this->nestedCatalogProduct(
                 $product,
                 (int) ($extraLine['quantity'] ?? 1),
                 round((float) ($extraLine['unit_price'] ?? 0), 8)
-            );
+            ), $product, $context);
         }
 
         return [
@@ -1319,6 +1320,34 @@ class XetuxOrderService
             'sku' => '',
             'combo' => false,
         ];
+    }
+
+    /**
+     * Un extra que en Xetux es una promoción (ej. WABASI Y JENGIBRE) lleva dentro sus productos;
+     * sin ellos Xetux no lo imprime en la comanda.
+     *
+     * @param  array<string, mixed>  $line
+     * @param  array<string, mixed>  $product
+     * @param  array<string, mixed>  $context
+     * @return array<string, mixed>
+     */
+    protected function withPromotionChildren(array $line, array $product, array $context): array
+    {
+        if (empty($product['combo'])) {
+            return $line;
+        }
+
+        $children = [];
+        foreach (($context['promotions'][(int) ($product['id'] ?? 0)] ?? []) as $bucket) {
+            foreach ($bucket as $child) {
+                $children[] = $this->nestedCatalogProduct($child, 1, 0);
+            }
+        }
+        if ($children !== []) {
+            $line['products'] = $children;
+        }
+
+        return $line;
     }
 
     /**
