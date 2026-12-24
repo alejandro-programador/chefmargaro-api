@@ -240,7 +240,32 @@ class RayoflowNotifier
             'payment_reference' => $payment?->payment_reference_number ?: ($payment?->reference_number ?: null),
             'proof_url' => PublicStorageUrl::normalize($payment?->proof_image_url),
             'cash_amount' => $payment?->payment_method === 'cash' ? ($payment->cash_amount ?? null) : null,
+            // Vuelto que el delivery entrega al cliente: en dólares y en bolívares (tasa euro del pago).
+            'change_amount' => $payment?->payment_method === 'cash' ? (float) ($payment->change_amount ?? 0) : null,
+            'change_amount_bs' => self::changeInBs($payment),
         ];
+    }
+
+    private static function changeInBs(?Payment $payment): ?float
+    {
+        if (! $payment || $payment->payment_method !== 'cash') {
+            return null;
+        }
+        $change = (float) ($payment->change_amount ?? 0);
+        if ($change <= 0) {
+            return null;
+        }
+
+        $rate = (float) ($payment->exchange_rate ?? 0);
+        if ($rate <= 0) {
+            try {
+                $rate = (float) (app(BcvExchangeRateService::class)->fetch()['eur_value'] ?? 0);
+            } catch (\Throwable $e) {
+                return null;
+            }
+        }
+
+        return $rate > 0 ? round($change * $rate, 2) : null;
     }
 
     /**
