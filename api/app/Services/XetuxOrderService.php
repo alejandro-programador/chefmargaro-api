@@ -110,11 +110,12 @@ class XetuxOrderService
             'dateSynch' => (int) now()->format('YmdHis'),
         ]);
 
-        // El comentario viaja en la cabecera y una sola vez al final de la comanda:
-        // Xetux imprime el notes de cada línea justo debajo de ella, así que va en la última.
+        // El comentario viaja en la cabecera y en la primera y la última línea: Xetux lo imprime debajo de
+        // cada línea, en el ticket de su estación, así que sale en cocina y en despacho.
         $payload['orders'][0]['notes'] = $customerComment;
         $lastLine = count($payload['orders'][0]['body'] ?? []) - 1;
         if ($customerComment !== '' && $lastLine >= 0) {
+            $payload['orders'][0]['body'][0]['notes'] = $customerComment;
             $payload['orders'][0]['body'][$lastLine]['notes'] = $customerComment;
         }
 
