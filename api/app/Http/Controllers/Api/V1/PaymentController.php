@@ -109,7 +109,8 @@ class PaymentController extends Controller
             'amount' => $payment->order?->total_amount ?? $payment->reported_amount,
             'reported_amount' => $payment->reported_amount,
             'proof_image_url' => $payment->proof_image_url,
-            'requires_payment_submission' => empty($payment->proof_image_url),
+            'requires_payment_submission' => empty($payment->proof_image_url)
+                && $payment->payment_method !== PaymentMethods::POINT_OF_SALE,
             'updated_at' => $payment->updated_at,
         ]);
     }
@@ -130,7 +131,7 @@ class PaymentController extends Controller
 
         $validated = $request->validate([
             'proof_image' => ['required', 'image', 'max:5120'],
-            'payment_method' => ['required', 'string', Rule::in(PaymentMethods::all())],
+            'payment_method' => ['required', 'string', Rule::in(PaymentMethods::withProof())],
             'payment_reference_number' => [
                 'nullable',
                 'string',

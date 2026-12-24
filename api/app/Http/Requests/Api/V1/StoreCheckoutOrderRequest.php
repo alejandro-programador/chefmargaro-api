@@ -102,6 +102,9 @@ class StoreCheckoutOrderRequest extends FormRequest
             if ($branch && ! \App\Support\BranchSchedule::status($branch)['can_order']) {
                 $validator->errors()->add('branch_id', \App\Support\BranchSchedule::status($branch)['messages']['closed_checkout']);
             }
+            if ($this->input('payment_method') === PaymentMethods::POINT_OF_SALE && $this->input('delivery_type') !== 'pickup') {
+                $validator->errors()->add('payment_method', 'El punto de venta solo está disponible para pedidos que se retiran en la sede.');
+            }
             foreach ($this->input('cart_lines', []) as $index => $line) {
                 if (! is_array($line)) {
                     continue;
