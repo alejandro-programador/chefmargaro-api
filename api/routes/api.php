@@ -91,6 +91,7 @@ Route::prefix('v1')->group(function () {
     Route::get('payments/status-view/{token}', [PaymentController::class, 'showByStatusViewToken']);
     Route::post('payments/status-view/{token}/submit-proof', [PaymentController::class, 'submitProofByStatusViewToken']);
     Route::get('payments/{payment}/xetux-preview', [PaymentController::class, 'previewXetux']);
+    Route::put('payments/{payment}/note', [PaymentController::class, 'updateNote']);
     Route::apiResource('payments', PaymentController::class);
     
     // Payment Verifications

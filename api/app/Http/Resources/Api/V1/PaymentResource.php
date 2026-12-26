@@ -37,6 +37,8 @@ class PaymentResource extends JsonResource
             'change_amount' => $this->change_amount,
             'exchange_rate' => $this->exchange_rate,
             'amount_bs' => $this->amount_bs,
+            // Nota interna: solo en los endpoints de pagos, nunca en el seguimiento público ni en el checkout.
+            'admin_note' => $this->when($request->is('api/v1/payments', 'api/v1/payments/*'), fn () => $this->admin_note),
             'verifications' => $this->whenLoaded('verifications', function () {
                 return PaymentVerificationResource::collection($this->verifications);
             }),

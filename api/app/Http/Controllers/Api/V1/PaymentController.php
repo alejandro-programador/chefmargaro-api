@@ -12,6 +12,7 @@ use App\Models\Payment;
 use App\Services\XetuxOrderService;
 use App\Support\BranchScope;
 use App\Support\PublicStorageUrl;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -419,6 +420,39 @@ class PaymentController extends Controller
             'xetux_payload' => $xetux['payload_json'],
             'xetux_response' => $xetux['response'],
             'xetux_tracking_number' => $xetux['tracking'],
+        ]);
+    }
+
+    /**
+     * Nota interna de la verificadora. Va aparte de update() para no aprobar, enviar a Xetux ni avisar a nadie.
+     * PUT /api/v1/payments/{payment}/note
+     */
+    public function updateNote(Request $request, Payment $payment)
+    {
+        $branchId = BranchScope::requestedBranchId($request);
+        if ($branchId !== null && ! $this->paymentAccessibleForBranch($payment, $branchId)) {
+            abort(404);
+        }
+
+        $validated = $request->validate([
+            'note' => ['present', 'nullable', 'string', 'max:1000'],
+        ]);
+        $note = trim((string) $validated['note']);
+        $note = $note === '' ? null : $note;
+
+        // El despliegue no corre migraciones: la columna se crea con la primera nota.
+        if (! Schema::hasColumn('payments', 'admin_note')) {
+            Schema::table('payments', function (Blueprint $table) {
+                $table->text('admin_note')->nullable();
+            });
+        }
+
+        // Sin tocar updated_at: RayoFlow vuelve a sincronizar los pagos que cambian de fecha.
+        Payment::whereKey($payment->getKey())->toBase()->update(['admin_note' => $note]);
+
+        return response()->json([
+            'message' => 'Nota guardada.',
+            'data' => ['payment_id' => $payment->payment_id, 'admin_note' => $note],
         ]);
     }
 
