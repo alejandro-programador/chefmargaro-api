@@ -209,6 +209,13 @@ class DeliveryZonesApiTest extends TestCase
         $this->postJson(self::URL.'requests', ['cart_key' => 'carrito-de-prueba-9', 'branch_id' => 1, 'latitude' => self::RED[0], 'longitude' => self::RED[1]])->assertStatus(422);
     }
 
+    /** Solo Valencia atiende valoraciones por ahora: las demás sedes siguen sin entregar más allá de 12 km. */
+    public function test_other_branches_do_not_ask_for_a_price_yet(): void
+    {
+        $url = self::URL.'quote?latitude=10.39&longitude=-67.58838&branch_id=2';
+        $this->getJson($url)->assertOk()->assertJsonPath('status', 'blocked')->assertJsonPath('available', false);
+    }
+
     public function test_panel_accounts_need_a_real_session(): void
     {
         Schema::create('permissions', function (Blueprint $t) { $t->increments('permission_id'); $t->string('name'); $t->string('slug'); $t->text('description')->nullable(); $t->timestamps(); });

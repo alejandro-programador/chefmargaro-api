@@ -46,6 +46,8 @@ class DeliveryZoneController extends Controller
             'branch_id' => $quote['branch_id'],
             'distance_km' => round($quote['distance_km'], 2),
             'version' => $quote['version'],
+            // Punto de la sede, para dibujarla en el mapa del comprador.
+            'origin' => $quote['origin'],
         ];
         if ($quote['status'] !== DeliveryQuote::AVAILABLE) {
             return response()->json(['available' => false, 'reason' => self::REASONS[$quote['reason']]] + $common);

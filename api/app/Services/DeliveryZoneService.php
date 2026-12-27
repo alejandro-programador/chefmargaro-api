@@ -183,6 +183,7 @@ class DeliveryZoneService
             'branch_id' => (int) $nearest['branch']->branch_id,
             'branch' => $nearest['branch']->name,
             'version' => (int) $nearest['row']->version,
+            'origin' => $nearest['row']->config['origin'],
         ];
     }
 

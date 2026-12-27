@@ -26,8 +26,11 @@ class DeliveryRequestService
     /** Estados en los que el caso sigue vivo para ese carrito. */
     private const OPEN = [self::PENDING, self::REVIEW, self::SENT, self::ACCEPTED];
 
-    /** Tiempo que tiene el cliente para aceptar y, después, para pagar. */
+    /** Tiempo que tiene el cliente para aceptar el precio. */
     private const OFFER_MINUTES = 30;
+
+    /** Tiempo para pagar después de aceptar: quien ya hizo la transferencia no puede perder el precio. */
+    private const PAY_MINUTES = 120;
 
     /** Desde aquí la solicitud sin atender sale como atrasada. */
     private const LATE_MINUTES = 5;
@@ -117,7 +120,7 @@ class DeliveryRequestService
                     throw new HttpException(422, 'La sede ya no entrega en esa ubicación. Cambia la dirección o elige retiro.');
                 }
 
-                return $this->change($row, ['status' => self::ACCEPTED, 'expires_at' => now()->addMinutes(self::OFFER_MINUTES)], null, 'request_accepted');
+                return $this->change($row, ['status' => self::ACCEPTED, 'expires_at' => now()->addMinutes(self::PAY_MINUTES)], null, 'request_accepted');
             }
             if ($row->order_id || ! in_array($row->status, self::OPEN, true)) {
                 return $row;
