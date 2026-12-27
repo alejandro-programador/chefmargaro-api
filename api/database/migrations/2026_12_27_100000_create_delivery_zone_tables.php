@@ -13,7 +13,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        foreach (['delivery_logs', 'delivery_permissions', 'delivery_configs', 'panel_tokens'] as $table) {
+        foreach (['delivery_requests', 'delivery_logs', 'delivery_permissions', 'delivery_configs', 'panel_tokens'] as $table) {
             Schema::dropIfExists($table);
         }
     }

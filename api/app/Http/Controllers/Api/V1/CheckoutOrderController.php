@@ -12,6 +12,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Services\BcvExchangeRateService;
+use App\Services\DeliveryRequestService;
 use App\Services\RayoflowNotifier;
 use App\Services\XetuxOrderService;
 use App\Support\PaymentMethods;
@@ -44,7 +45,7 @@ class CheckoutOrderController extends Controller
         }
     }
 
-    public function store(StoreCheckoutOrderRequest $request, XetuxOrderService $xetuxOrders)
+    public function store(StoreCheckoutOrderRequest $request, XetuxOrderService $xetuxOrders, DeliveryRequestService $deliveryRequests)
     {
         $data = $request->validated();
 
@@ -55,7 +56,9 @@ class CheckoutOrderController extends Controller
             $this->ensureOrderDeliveryColumns();
             $this->ensurePaymentCashColumn();
             $this->ensurePaymentRateColumns();
-            [$order, $payment] = DB::transaction(function () use ($data, $request, $xetuxOrders) {
+            [$order, $payment] = DB::transaction(function () use ($data, $request, $xetuxOrders, $deliveryRequests) {
+                // El costo del delivery lo decide el servidor, no el navegador.
+                $deliveryRequest = $deliveryRequests->checkOrder($data);
                 $customer = $this->resolveCustomer($data);
                 // Linkea combos/extras por xetux_product_id (pedidos WhatsApp/RayoFlow).
                 $cartLines = $xetuxOrders->resolveCartLines($this->linkCatalogLines($data['cart_lines']));
@@ -78,6 +81,10 @@ class CheckoutOrderController extends Controller
                     'customer_cedula' => preg_replace('/\D+/', '', (string) ($data['customer']['cedula'] ?? '')) ?: null,
                     'shipping_cost' => round((float) ($data['shipping_cost'] ?? 0), 2),
                 ] + $this->invoiceFields($data) + $this->deliveryLocation($data));
+
+                if ($deliveryRequest) {
+                    $deliveryRequests->attachOrder($deliveryRequest, (int) $order->order_id);
+                }
 
                 foreach ($cartLines as $line) {
                     $this->createOrderItem($order->order_id, $line);

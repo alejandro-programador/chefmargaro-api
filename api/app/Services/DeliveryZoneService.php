@@ -161,7 +161,7 @@ class DeliveryZoneService
     }
 
     /** Precio vigente para la tienda. Sin sede, usa la más cercana, como siempre hizo el mapa. */
-    public function quote(float $lat, float $lng, ?int $branchId): array
+    public function quote(float $lat, float $lng, ?int $branchId, ?int $minutes = null): array
     {
         $branches = Branch::query()->when($branchId, fn ($query) => $query->where('branch_id', $branchId))->get(['branch_id', 'name'])
             ->filter(fn (Branch $branch) => self::seedKey($branch->name) !== null)
@@ -179,7 +179,7 @@ class DeliveryZoneService
             throw new HttpException(404, 'Esa sede no tiene delivery configurado.');
         }
 
-        return DeliveryQuote::resolve($nearest['row']->config, $lat, $lng, self::minutesNow()) + [
+        return DeliveryQuote::resolve($nearest['row']->config, $lat, $lng, $minutes ?? self::minutesNow()) + [
             'branch_id' => (int) $nearest['branch']->branch_id,
             'branch' => $nearest['branch']->name,
             'version' => (int) $nearest['row']->version,
@@ -279,12 +279,12 @@ class DeliveryZoneService
         return json_encode($config, JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR);
     }
 
-    private function log(int $branchId, User $user, string $action, array $detail): void
+    public function log(int $branchId, ?User $user, string $action, array $detail): void
     {
         DB::table('delivery_logs')->insert([
             'branch_id' => $branchId,
-            'user_id' => $user->user_id,
-            'user_name' => $user->name,
+            'user_id' => $user?->user_id,
+            'user_name' => $user?->name ?? 'Cliente',
             'action' => $action,
             'detail' => json_encode($detail, JSON_UNESCAPED_UNICODE),
             'created_at' => now(),

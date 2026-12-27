@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\V1\PermissionController;
 use App\Http\Controllers\Api\V1\XetuxCatalogueController;
 use App\Http\Controllers\Api\V1\BcvExchangeRateController;
 use App\Http\Controllers\Api\V1\DeliveryPriceController;
+use App\Http\Controllers\Api\V1\DeliveryRequestController;
 use App\Http\Controllers\Api\V1\DeliveryZoneController;
 use App\Http\Controllers\Api\V1\ContactMessageController;
 use App\Http\Controllers\Api\V1\XetuxProductMappingController;
@@ -40,6 +41,11 @@ Route::prefix('v1')->group(function () {
     // Zonas y tarifas de delivery: el precio es público, lo demás exige sesión y permiso por sede.
     Route::get('delivery/quote', [DeliveryZoneController::class, 'quote']);
     Route::get('delivery/me', [DeliveryZoneController::class, 'me']);
+    // Valoración: el comprador entra con el token de su solicitud.
+    Route::post('delivery/requests', [DeliveryRequestController::class, 'store'])->middleware('throttle:20,1');
+    Route::get('delivery/requests/{token}', [DeliveryRequestController::class, 'show']);
+    Route::post('delivery/requests/{token}/decision', [DeliveryRequestController::class, 'decide']);
+    Route::get('delivery/inbox', [DeliveryRequestController::class, 'inbox']);
     Route::prefix('delivery/branches/{branch}')->whereNumber('branch')->group(function () {
         Route::get('config', [DeliveryZoneController::class, 'show']);
         Route::put('config', [DeliveryZoneController::class, 'update']);
@@ -50,6 +56,8 @@ Route::prefix('v1')->group(function () {
         Route::get('people', [DeliveryZoneController::class, 'people']);
         Route::put('people', [DeliveryZoneController::class, 'allow']);
         Route::get('logs', [DeliveryZoneController::class, 'logs']);
+        Route::get('requests', [DeliveryRequestController::class, 'index']);
+        Route::post('requests/{id}', [DeliveryRequestController::class, 'attend'])->whereNumber('id');
     });
 
     Route::get('bcv', BcvExchangeRateController::class);

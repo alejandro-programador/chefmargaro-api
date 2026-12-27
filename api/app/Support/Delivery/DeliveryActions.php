@@ -14,6 +14,18 @@ final class DeliveryActions
             'view_radii' => 'Ver los radios',
             'simulate' => 'Simular direcciones',
         ],
+        'Valoraciones' => [
+            'view_requests' => 'Ver las solicitudes',
+            'receive_alerts' => 'Recibir avisos',
+            'take_request' => 'Tomar solicitudes',
+            'send_offer' => 'Enviar un precio especial',
+            'refer_request' => 'Derivar al encargado',
+            'view_history' => 'Ver el historial',
+        ],
+        'Excepciones' => [
+            'decline_coverage' => 'Marcar una solicitud sin cobertura',
+            'offer_free' => 'Ofrecer un envío gratis',
+        ],
         'Tabulador y radios' => [
             'create_destination' => 'Crear destinos',
             'edit_destination' => 'Editar nombre y sector',
