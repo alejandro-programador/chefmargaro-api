@@ -209,6 +209,34 @@ class DeliveryZonesApiTest extends TestCase
         $this->postJson(self::URL.'requests', ['cart_key' => 'carrito-de-prueba-9', 'branch_id' => 1, 'latitude' => self::RED[0], 'longitude' => self::RED[1]])->assertStatus(422);
     }
 
+    public function test_panel_accounts_need_a_real_session(): void
+    {
+        Schema::create('permissions', function (Blueprint $t) { $t->increments('permission_id'); $t->string('name'); $t->string('slug'); $t->text('description')->nullable(); $t->timestamps(); });
+        Schema::create('role_permission', function (Blueprint $t) { $t->integer('role_id'); $t->integer('permission_id'); });
+        $fake = ['X-User-Id' => 1, 'X-Actor-Role' => 'superadmin'];
+        foreach (['users', 'users/1', 'user-roles', 'permissions', 'panel-access/requests'] as $path) {
+            $this->getJson('/api/v1/'.$path, $fake)->assertStatus(401);
+        }
+        $this->putJson('/api/v1/users/2', ['role_id' => 1], $fake)->assertStatus(401);
+        $this->postJson('/api/v1/panel-access/decision', ['id' => 1, 'status' => 'paused'], $fake)->assertStatus(401);
+
+        // Sin la sección de usuarios solo se lee.
+        $this->as('ana')->getJson('/api/v1/user-roles/2')->assertOk();
+        $this->as('ana')->putJson('/api/v1/users/3', ['name' => 'Otro'])->assertStatus(403);
+        $this->as('ana')->postJson('/api/v1/panel-access/decision', ['id' => 1, 'status' => 'paused'])->assertStatus(403);
+
+        // Con ella maneja cuentas comunes, sin poder subir a nadie de rango.
+        DB::table('user_roles')->where('role_id', 2)->update(['role_name' => 'recursos', 'permissions' => '["users","user_roles"]']);
+        $this->as('ana')->putJson('/api/v1/users/3', ['name' => 'Otro'])->assertOk();
+        $this->as('ana')->putJson('/api/v1/users/3', ['role_id' => 1])->assertStatus(403);
+        $this->as('ana')->putJson('/api/v1/users/3', ['user_type' => 'Superadmin'])->assertStatus(403);
+        $this->as('ana')->deleteJson('/api/v1/users/1')->assertStatus(403);
+        $this->as('ana')->putJson('/api/v1/user-roles/2', ['permissions' => 'all'])->assertStatus(403);
+
+        $this->as('jefe')->putJson('/api/v1/users/3', ['role_id' => 1])->assertOk();
+        $this->as('jefe')->getJson('/api/v1/panel-access/requests')->assertOk();
+    }
+
     private function as(string $token): static
     {
         return $this->withHeader('Authorization', 'Bearer '.$token);

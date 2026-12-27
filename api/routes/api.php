@@ -25,6 +25,7 @@ use App\Http\Controllers\Api\V1\DeliveryZoneController;
 use App\Http\Controllers\Api\V1\ContactMessageController;
 use App\Http\Controllers\Api\V1\XetuxProductMappingController;
 use App\Http\Controllers\Api\V1\PanelAccessController;
+use App\Http\Middleware\PanelAccounts;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -121,20 +122,16 @@ Route::prefix('v1')->group(function () {
     // Payment Verifications
     Route::apiResource('payment-verifications', PaymentVerificationController::class);
     
-    // Users
-    Route::apiResource('users', UserController::class);
-    
-    // User Roles
-    Route::apiResource('user-roles', UserRoleController::class);
-    Route::put('user-roles/{userRole}/permissions', [UserRoleController::class, 'syncPermissions']);
-    
-    // User Branch Access
-    Route::apiResource('user-branch-access', UserBranchAccessController::class);
+    // Cuentas del panel: exigen una sesión real.
+    Route::middleware(PanelAccounts::class)->group(function () {
+        Route::apiResource('users', UserController::class);
+        Route::apiResource('user-roles', UserRoleController::class);
+        Route::put('user-roles/{userRole}/permissions', [UserRoleController::class, 'syncPermissions']);
+        Route::apiResource('user-branch-access', UserBranchAccessController::class);
+        Route::apiResource('permissions', PermissionController::class);
+    });
     
     // Logs (index, show, store for CRUD action tracking)
     Route::apiResource('logs', LogController::class)->only(['index', 'show', 'store']);
-    
-    // Permissions
-    Route::apiResource('permissions', PermissionController::class);
 });
 

@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Services\PanelAccessService;
+use App\Services\PanelActor;
 use Illuminate\Http\Request;
 
 /**
@@ -12,7 +14,7 @@ use Illuminate\Http\Request;
  */
 class PanelAccessController extends Controller
 {
-    public function __construct(private readonly PanelAccessService $access)
+    public function __construct(private readonly PanelAccessService $access, private readonly PanelActor $actor)
     {
     }
 
@@ -96,7 +98,7 @@ class PanelAccessController extends Controller
 
     public function index(Request $request)
     {
-        if (! $this->access->superAdminFromRequest($request)) {
+        if (! $this->superAdmin($request)) {
             return response()->json(['message' => 'Solo el superadmin ve las autorizaciones.'], 403);
         }
 
@@ -113,7 +115,7 @@ class PanelAccessController extends Controller
 
     public function decide(Request $request)
     {
-        $superAdmin = $this->access->superAdminFromRequest($request);
+        $superAdmin = $this->superAdmin($request);
         if (! $superAdmin) {
             return response()->json(['message' => 'Solo el superadmin autoriza o rechaza.'], 403);
         }
@@ -138,5 +140,13 @@ class PanelAccessController extends Controller
         }
 
         return response()->json(['message' => $result['message']]);
+    }
+
+    /** Sin sesión real responde 401 para que el panel pida entrar otra vez. */
+    private function superAdmin(Request $request): ?User
+    {
+        $user = $this->actor->user($request) ?? abort(401, 'Vuelve a iniciar sesión.');
+
+        return $this->access->isSuperAdmin($user) ? $user : null;
     }
 }

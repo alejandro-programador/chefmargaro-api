@@ -8,7 +8,6 @@ use App\Models\PanelActiveSession;
 use App\Models\User;
 use App\Support\AdminTables;
 use App\Support\PanelPermissions;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
@@ -44,18 +43,6 @@ class PanelAccessService
         }
 
         return $user;
-    }
-
-    public function superAdminFromRequest(Request $request): ?User
-    {
-        $userId = (int) ($request->header('X-User-Id') ?: $request->input('actor_user_id') ?: 0);
-        if ($userId <= 0) {
-            return null;
-        }
-
-        $user = User::with('role')->find($userId);
-
-        return $this->isSuperAdmin($user) ? $user : null;
     }
 
     /**
