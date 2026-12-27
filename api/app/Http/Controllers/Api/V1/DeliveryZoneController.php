@@ -17,6 +17,7 @@ class DeliveryZoneController extends Controller
     private const REASONS = [
         'no_coverage' => 'Aún no entregamos en esa ubicación.',
         'schedule' => 'A esta hora ya no entregamos en esa ubicación.',
+        'too_far' => 'Esa ubicación está demasiado lejos de la sede.',
         'distance' => 'Esa ubicación está fuera de nuestra zona de delivery.',
         'outside_perimeter' => 'Esa ubicación está fuera de nuestra zona de delivery.',
         'special_zone' => 'La sede tiene que confirmar el delivery a esa ubicación.',

@@ -164,9 +164,10 @@ final class DeliveryActions
                 }
             }
         }
-        // El punto de la sede y el corte de la valoración no se editan desde el panel.
+        // El punto de la sede y los límites de la valoración no se editan desde el panel.
         $incoming['origin'] = $current['origin'];
         $incoming['evaluate_from_km'] = $current['evaluate_from_km'];
+        $incoming['max_km'] = $current['max_km'];
 
         return $incoming;
     }

@@ -48,6 +48,10 @@ final class DeliveryQuote
             return self::result(self::BLOCKED, $blocked['rule'] === 'schedule' ? 'schedule' : 'no_coverage', $base, $blocked);
         }
 
+        // Otra ciudad: ni siquiera se pide valoración.
+        if ($km > $config['max_km']) {
+            return self::result(self::BLOCKED, 'too_far', $base);
+        }
         if ($km >= $config['evaluate_from_km']) {
             return self::result(self::EVALUATE, 'distance', $base);
         }

@@ -25,6 +25,7 @@ final class DeliveryConfig
         $config = [
             'origin' => $old['origin'],
             'evaluate_from_km' => $old['evaluate_from_km'],
+            'max_km' => $old['max_km'],
             'radii' => self::radii($input['radii'] ?? null, $old['radii']),
             'destinations' => self::destinations($input['destinations'] ?? null),
             'zones' => self::zones($input['zones'] ?? null, array_column($old['zones'], 'coords', 'id')),

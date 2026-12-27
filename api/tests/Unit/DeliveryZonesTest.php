@@ -72,6 +72,13 @@ class DeliveryZonesTest extends TestCase
         $this->assertQuote('blocked', null, $this->quote($config, 10.192940, -68.058130));
     }
 
+    public function test_another_city_is_out_of_range(): void
+    {
+        // Tocuyito, el destino más lejano del tabulador, se valora; Maracay ya es otra ciudad.
+        $this->assertQuote('evaluate', null, $this->quote($this->config(), 10.258993 + rad2deg(22.5 / 6371), -67.960158));
+        $this->assertQuote('blocked', null, $this->quote($this->config(), 10.262492, -67.58838));
+    }
+
     public function test_schedule_surcharge_and_perimeter(): void
     {
         $schedule = $this->config([$this->zone(['rule' => 'schedule', 'until' => '20:30', 'coords' => self::MORRO])]);
