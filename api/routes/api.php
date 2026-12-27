@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\V1\PermissionController;
 use App\Http\Controllers\Api\V1\XetuxCatalogueController;
 use App\Http\Controllers\Api\V1\BcvExchangeRateController;
 use App\Http\Controllers\Api\V1\DeliveryPriceController;
+use App\Http\Controllers\Api\V1\DeliveryZoneController;
 use App\Http\Controllers\Api\V1\ContactMessageController;
 use App\Http\Controllers\Api\V1\XetuxProductMappingController;
 use App\Http\Controllers\Api\V1\PanelAccessController;
@@ -35,6 +36,21 @@ Route::prefix('v1')->group(function () {
     Route::post('panel-access/decision', [PanelAccessController::class, 'decide']);
 
     Route::get('deliveryprice', DeliveryPriceController::class);
+
+    // Zonas y tarifas de delivery: el precio es público, lo demás exige sesión y permiso por sede.
+    Route::get('delivery/quote', [DeliveryZoneController::class, 'quote']);
+    Route::get('delivery/me', [DeliveryZoneController::class, 'me']);
+    Route::prefix('delivery/branches/{branch}')->whereNumber('branch')->group(function () {
+        Route::get('config', [DeliveryZoneController::class, 'show']);
+        Route::put('config', [DeliveryZoneController::class, 'update']);
+        Route::get('simulate', [DeliveryZoneController::class, 'simulate']);
+        Route::post('publish', [DeliveryZoneController::class, 'publish']);
+        Route::get('versions', [DeliveryZoneController::class, 'versions']);
+        Route::post('restore', [DeliveryZoneController::class, 'restore']);
+        Route::get('people', [DeliveryZoneController::class, 'people']);
+        Route::put('people', [DeliveryZoneController::class, 'allow']);
+        Route::get('logs', [DeliveryZoneController::class, 'logs']);
+    });
 
     Route::get('bcv', BcvExchangeRateController::class);
 

@@ -79,9 +79,17 @@ class PanelAccessService
     public function startLogin(User $user, string $deviceId, string $deviceLabel): array
     {
         if ($this->isSuperAdmin($user)) {
+            $token = Str::random(60);
+            try {
+                PanelActor::remember($user, $token);
+            } catch (\Throwable $e) {
+                // Sin esto el superadmin entra igual; solo Zonas de delivery le pedirá volver a entrar.
+                report($e);
+            }
+
             return [
                 'access' => 'granted',
-                'data' => $this->sessionPayload($user, Str::random(60)),
+                'data' => $this->sessionPayload($user, $token),
             ];
         }
 
