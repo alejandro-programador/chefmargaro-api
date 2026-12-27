@@ -66,6 +66,7 @@ class DeliveryZoneController extends Controller
         $user = $this->person($request);
 
         return response()->json(['data' => [
+            'user_id' => (int) $user->user_id,
             'is_superadmin' => $this->access->isSuperAdmin($user),
             'branches' => $this->zones->branchesFor($user),
             'groups' => DeliveryActions::GROUPS,
@@ -180,6 +181,8 @@ class DeliveryZoneController extends Controller
             'version' => (int) $published->version,
             'has_changes' => $draft->config != $published->config,
             'actions' => $actions,
+            // Lo que cambiaría en la tienda al publicar.
+            'changes' => in_array('publish', $actions, true) ? DeliveryZoneService::changes($published->config, $draft->config)['changes'] : [],
         ]]);
     }
 
