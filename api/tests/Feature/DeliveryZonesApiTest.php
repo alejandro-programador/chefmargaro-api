@@ -167,7 +167,9 @@ class DeliveryZonesApiTest extends TestCase
         $case = $this->ask('carrito-de-prueba-1');
         $this->attend('ana', 1, ['step' => 'take']);
         $this->attend('ana', 1, ['step' => 'offer', 'price' => 10]);
-        Carbon::setTestNow(now()->addMinutes(31));
+        Carbon::setTestNow(now()->addMinutes(14));
+        $this->getJson(self::URL.'requests/'.$case['token'])->assertJsonPath('data.status', 'sent');
+        Carbon::setTestNow(now()->addMinutes(2));
         $this->getJson(self::URL.'requests/'.$case['token'])->assertJsonPath('data.status', 'expired');
         $this->decide($case, 'accept')->assertStatus(422);
 

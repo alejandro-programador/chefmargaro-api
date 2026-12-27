@@ -27,7 +27,7 @@ class DeliveryRequestService
     private const OPEN = [self::PENDING, self::REVIEW, self::SENT, self::ACCEPTED];
 
     /** Tiempo que tiene el cliente para aceptar el precio. */
-    private const OFFER_MINUTES = 30;
+    private const OFFER_MINUTES = 15;
 
     /** Tiempo para pagar después de aceptar: quien ya hizo la transferencia no puede perder el precio. */
     private const PAY_MINUTES = 120;
