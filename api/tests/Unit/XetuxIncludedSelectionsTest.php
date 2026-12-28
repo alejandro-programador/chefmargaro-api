@@ -353,4 +353,117 @@ class XetuxIncludedSelectionsTest extends TestCase
         $this->assertContains(3, $ids);
         $this->assertSame(2, collect($line['products'])->firstWhere('id', 119)['quantity']);
     }
+
+    public function test_combo_roll_toppings_are_sent_as_sauce_level_products(): void
+    {
+        $service = new XetuxOrderService(new XetuxCatalogueService);
+        $crunchFirst = [
+            'id' => 104,
+            'name' => 'TOPPING DINAMITA 60 GR',
+            'sku' => 'XPRO2604000089',
+            'combo' => false,
+            'net_price' => 0,
+        ];
+        $crunchDuplicate = [
+            'id' => 999,
+            'name' => 'TOPPING CRUNCH DUPLICADO',
+            'sku' => 'XPRO2604000089',
+            'combo' => false,
+            'net_price' => 0,
+        ];
+        $ensaladaFirst = [
+            'id' => 156,
+            'name' => 'ENSALADA DINAMITA 300GR',
+            'sku' => 'XPRO2610000165',
+            'combo' => false,
+            'net_price' => 0,
+        ];
+        $ensaladaDuplicate = [
+            'id' => 998,
+            'name' => 'ENSALADA DINAMITA DUPLICADA',
+            'sku' => 'XPRO2610000165',
+            'combo' => false,
+            'net_price' => 0,
+        ];
+        $soya = ['id' => 144, 'name' => 'SOYA', 'sku' => 'XPRO2607000137', 'combo' => false];
+
+        $line = $service->mapComboBodyLine([
+            'xetux_product_id' => 87,
+            'name' => 'Combo Pareja 20 Rolls',
+            'quantity' => 1,
+            'unit_price' => 12.07,
+            'combinaciones' => [
+                [
+                    'textura' => 'TEMPURIZADOS',
+                    'roll' => '10 ROLL POLLO CRISPY Y DINAMITA',
+                    'roll_product_id' => 42,
+                    'complemento' => 'SOLO PLATANO',
+                    'topping_crunch' => true,
+                    'topping_ensalada' => false,
+                ],
+                [
+                    'textura' => 'FRIOS',
+                    'roll' => '10 ROLL POLLO CRISPY Y DINAMITA',
+                    'roll_product_id' => 42,
+                    'complemento' => 'SOLO PLATANO',
+                    'topping_crunch' => false,
+                    'topping_ensalada' => true,
+                ],
+            ],
+            'included_sauces' => [
+                ['product_name' => 'SOYA', 'quantity' => 1, 'xetux_product_id' => 144],
+            ],
+        ], [], [
+            'productsById' => [
+                87 => ['id' => 87, 'name' => 'COMBO PAREJA 20 ROLLS', 'sku' => 'XPROM2603000011', 'combo' => true],
+                42 => ['id' => 42, 'name' => '10 ROLL POLLO CRISPY Y DINAMITA', 'sku' => 'XPRO2509000002', 'combo' => false],
+                104 => $crunchFirst,
+                999 => $crunchDuplicate,
+                156 => $ensaladaFirst,
+                998 => $ensaladaDuplicate,
+                144 => $soya,
+            ],
+            'additionalsByName' => [
+                'TEMPURIZADOS' => ['id' => '2', 'name' => 'TEMPURIZADOS', 'sku' => 'XMOD2509000002'],
+                'FRIOS' => ['id' => '1', 'name' => 'FRIOS', 'sku' => 'XMOD2509000001'],
+                'SOLO PLATANO' => ['id' => '9', 'name' => 'SOLO PLATANO', 'sku' => 'XMOD2509000009'],
+            ],
+            'categoryByAdditionalId' => [
+                '1' => ['id' => 1, 'name' => 'TEXTURA'],
+                '2' => ['id' => 1, 'name' => 'TEXTURA'],
+                '9' => ['id' => 3, 'name' => 'COMPLEMENTOS'],
+            ],
+            'promotions' => [
+                87 => [
+                    'rolls' => [['id' => 42, 'name' => '10 ROLL POLLO CRISPY Y DINAMITA', 'sku' => 'XPRO2509000002', 'combo' => false]],
+                    'sauces' => [$soya],
+                    'drinks' => [],
+                    'toppings' => [],
+                ],
+            ],
+        ]);
+
+        $products = collect($line['products']);
+        $crunch = $products->firstWhere('id', 104);
+        $ensalada = $products->firstWhere('id', 156);
+        $sauce = $products->firstWhere('id', 144);
+
+        $this->assertNotNull($crunch);
+        $this->assertSame('XPRO2604000089', $crunch['product']['code']);
+        $this->assertSame(1, $crunch['quantity']);
+        $this->assertSame(0.0, $crunch['price']);
+        $this->assertFalse($crunch['product']['promo']);
+        $this->assertNull($products->firstWhere('id', 999));
+
+        $this->assertNotNull($ensalada);
+        $this->assertSame('ENSALADA DINAMITA 300GR', $ensalada['product']['name']);
+        $this->assertSame('XPRO2610000165', $ensalada['product']['code']);
+        $this->assertSame(1, $ensalada['quantity']);
+        $this->assertSame(0.0, $ensalada['price']);
+        $this->assertNull($products->firstWhere('id', 998));
+
+        $this->assertNotNull($sauce);
+        $this->assertArrayNotHasKey('additionals', $crunch);
+        $this->assertSame(['TEMPURIZADOS', 'SOLO PLATANO'], collect($products->first()['additionals'])->pluck('name')->all());
+    }
 }

@@ -6,6 +6,7 @@ use App\Models\Combo;
 use App\Models\Customer;
 use App\Models\Extra;
 use App\Models\Order;
+use App\Support\ComboIncludedToppings;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -724,11 +725,14 @@ class XetuxOrderService
         }
 
         $comboQty = max(1, (int) ($comboLine['quantity'] ?? 1));
-        foreach ($this->toppingSelections($comboLine, $groups['toppings'] ?? []) as $selection) {
+        foreach ($this->toppingSelections($comboLine, $groups['toppings'] ?? [], $context) as $selection) {
+            $price = array_key_exists('price', $selection)
+                ? (float) $selection['price']
+                : round((float) ($selection['product']['net_price'] ?? 0), 8);
             $nested[] = $this->nestedCatalogProduct(
                 $selection['product'],
                 $selection['quantity'] * $comboQty,
-                round((float) ($selection['product']['net_price'] ?? 0), 8)
+                $price
             );
         }
 
@@ -985,8 +989,16 @@ class XetuxOrderService
      * @param  array<int, array<string, mixed>>  $toppingProducts
      * @return array<int, array{product: array<string, mixed>, quantity: int}>
      */
-    protected function toppingSelections(array $comboLine, array $toppingProducts): array
+    protected function toppingSelections(array $comboLine, array $toppingProducts, array $context = []): array
     {
+        $combinaciones = is_array($comboLine['combinaciones'] ?? null) ? $comboLine['combinaciones'] : [];
+        if (ComboIncludedToppings::hasChoice($combinaciones)) {
+            return ComboIncludedToppings::selections(
+                $comboLine,
+                array_values($context['productsById'] ?? [])
+            );
+        }
+
         $label = '';
         foreach ($comboLine['combinaciones'] ?? [] as $row) {
             if (! is_array($row)) {

@@ -45,6 +45,8 @@ class StoreOrderRequest extends FormRequest
             'order_items.*.combinaciones.*.roll_product_id' => ['nullable', 'integer'],
             'order_items.*.combinaciones.*.proteina' => ['nullable', 'string'],
             'order_items.*.combinaciones.*.complemento' => ['nullable', 'string'],
+            'order_items.*.combinaciones.*.topping_crunch' => ['nullable', 'boolean'],
+            'order_items.*.combinaciones.*.topping_ensalada' => ['nullable', 'boolean'],
         ];
     }
 
