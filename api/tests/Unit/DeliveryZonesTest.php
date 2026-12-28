@@ -114,6 +114,7 @@ class DeliveryZonesTest extends TestCase
             'fuera de Venezuela' => ['coords' => [[10.21, -67.96], [10.22, -67.95], [10.23, -67.95]]],
             'entre 0' => ['price' => -1],
             'dos decimales' => ['price' => 2.555],
+            'sin centavos' => ['price' => 2.5],
             'Falta el precio' => ['price' => ''],
             'hasta qué hora' => ['rule' => 'schedule', 'until' => '25:00'],
             'qué hace' => ['rule' => 'gratis'],
@@ -134,10 +135,10 @@ class DeliveryZonesTest extends TestCase
     {
         $config = $this->config([$this->zone(['price' => 2.0, 'coords' => self::MORRO, 'destination_id' => 'D20'])]);
         $new = $config;
-        $new['destinations'][0]['price'] = 2.5;
+        $new['destinations'][0]['price'] = 3;
         $this->assertRejected('tienen que ser iguales', $new, $config);
 
-        $new['zones'][0]['price'] = 2.5;
+        $new['zones'][0]['price'] = 3;
         $needs = DeliveryActions::required($config, DeliveryConfig::clean($new, $config));
         sort($needs);
         $this->assertSame(['change_rule', 'edit_price'], $needs);

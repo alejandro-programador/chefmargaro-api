@@ -198,8 +198,9 @@ class DeliveryRequestService
                 return $this->forPanel($this->change($row, ['status' => 'no_coverage', 'closed_at' => now()], $user, 'request_no_coverage'));
             }
 
-            if ($price === null || $price < 0 || $price > 500 || abs($price - round($price, 2)) > 1e-9) {
-                throw new HttpException(422, 'Escribe un precio entre 0 y 500, con máximo dos decimales.');
+            if ($price === null || $price < 0 || $price > 500 || floor($price) !== $price) {
+                // Xetux solo tiene productos de delivery en dólares enteros.
+                throw new HttpException(422, 'Escribe un precio entre 0 y 500, sin centavos.');
             }
             if ($price == 0.0 && ! in_array('offer_free', $actions, true)) {
                 throw new HttpException(403, 'Te falta permiso para: Ofrecer un envío gratis.');

@@ -419,6 +419,8 @@ class PaymentController extends Controller
             'data' => new PaymentResource($payment),
             'xetux_payload' => $xetux['payload_json'],
             'xetux_response' => $xetux['response'],
+            // El pago ya quedó guardado: el panel avisa que la orden no llegó a Xetux.
+            'xetux_error' => $xetux['response']['error'] ?? null,
             'xetux_tracking_number' => $xetux['tracking'],
         ]);
     }
@@ -498,7 +500,7 @@ class PaymentController extends Controller
         } catch (\Throwable $e) {
             report($e);
 
-            return $empty;
+            return ['response' => ['error' => $e->getMessage()]] + $empty;
         }
 
         $payloadJson = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

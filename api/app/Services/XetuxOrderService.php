@@ -144,75 +144,63 @@ class XetuxOrderService
     }
 
     /**
-     * El mapa devuelve un entero de 1 a 15. Ese número es el producto DELIVERY N del catálogo.
-     *
      * @param  array<int, array<string, mixed>>  $body
      * @return array<int, array<string, mixed>>
      */
     protected function appendDeliveryCharge(array $body, float $shippingCost): array
     {
-        $amount = $this->deliveryDollarAmount($shippingCost);
-        if ($amount === null) {
+        if ($shippingCost <= 0) {
             return $body;
         }
 
-        $line = $this->deliveryBodyLine($shippingCost);
-        if ($line === null) {
-            throw new RuntimeException('No está el producto DELIVERY '.$amount.' en el catálogo de Xetux.');
-        }
-
-        $body[] = $line;
-
-        return $body;
-    }
-
-    public function deliveryDollarAmount(float $shippingCost): ?int
-    {
-        if ($shippingCost <= 0) {
-            return null;
-        }
-
-        $amount = (int) round($shippingCost);
-        if ($amount < 1 || $amount > 15 || abs($shippingCost - $amount) > 0.05) {
-            return null;
-        }
-
-        return $amount;
+        return array_merge($body, $this->deliveryBodyLines($shippingCost, $this->rawCatalogProducts()));
     }
 
     /**
-     * @param  array<int, array<string, mixed>>|null  $products
-     * @return array<string, mixed>|null
+     * El catálogo de Xetux tiene productos DELIVERY N (en dólares enteros), pero no uno para cada precio.
+     * Si no existe el exacto, se suman los que sí están: $10 sale como DELIVERY 7 + DELIVERY 3.
+     *
+     * @param  array<int, array<string, mixed>>  $products
+     * @return array<int, array<string, mixed>>
      */
-    public function deliveryBodyLine(float $shippingCost, ?array $products = null): ?array
+    public function deliveryBodyLines(float $shippingCost, array $products): array
     {
-        $amount = $this->deliveryDollarAmount($shippingCost);
-        if ($amount === null) {
-            return null;
+        $amount = (int) round($shippingCost);
+        if ($amount < 1 || abs($shippingCost - $amount) > 0.05) {
+            throw new RuntimeException('El delivery de $'.number_format($shippingCost, 2).' no se puede enviar a Xetux: tiene que ser un monto sin centavos.');
+        }
+        if ($products === []) {
+            throw new RuntimeException('Xetux no respondió su catálogo. Intenta otra vez en unos minutos.');
         }
 
-        $product = $this->matchDeliveryCatalogProduct($amount, $products ?? $this->rawCatalogProducts());
-        if ($product === null) {
-            return null;
-        }
-
-        $id = (int) ($product['id'] ?? 0);
-        if ($id <= 0) {
-            return null;
-        }
-
-        return [
-            'id' => $id,
-            'product' => [
+        $lines = [];
+        $pending = $amount;
+        for ($value = $amount; $value >= 1 && $pending > 0; $value--) {
+            $quantity = intdiv($pending, $value);
+            $product = $quantity > 0 ? $this->matchDeliveryCatalogProduct($value, $products) : null;
+            $id = (int) ($product['id'] ?? 0);
+            if ($id <= 0) {
+                continue;
+            }
+            $lines[] = [
                 'id' => $id,
-                'name' => 'DELIVERY '.$amount,
-                'code' => (string) ($product['sku'] ?? ''),
-                'promo' => false,
-            ],
-            'notes' => 'DELIVERY '.$amount,
-            'quantity' => 1,
-            'price' => round((float) ($product['priceNet'] ?? 0), 8),
-        ];
+                'product' => [
+                    'id' => $id,
+                    'name' => 'DELIVERY '.$value,
+                    'code' => (string) ($product['sku'] ?? ''),
+                    'promo' => false,
+                ],
+                'notes' => 'DELIVERY '.$value,
+                'quantity' => $quantity,
+                'price' => round((float) ($product['priceNet'] ?? 0), 8),
+            ];
+            $pending -= $quantity * $value;
+        }
+        if ($pending > 0) {
+            throw new RuntimeException('No hay productos DELIVERY en el catálogo de Xetux para cobrar $'.$amount.'.');
+        }
+
+        return $lines;
     }
 
     /**

@@ -466,4 +466,40 @@ class XetuxIncludedSelectionsTest extends TestCase
         $this->assertArrayNotHasKey('additionals', $crunch);
         $this->assertSame(['TEMPURIZADOS', 'SOLO PLATANO'], collect($products->first()['additionals'])->pluck('name')->all());
     }
+
+    public function test_delivery_amounts_without_their_own_product_are_added_up_from_the_catalogue(): void
+    {
+        $service = new XetuxOrderService(new XetuxCatalogueService);
+        $catalogue = [['id' => 71, 'name' => 'DELIVERY 1', 'sku' => 'VIEJO', 'priceNet' => 0]];
+        foreach (range(1, 7) as $value) {
+            $catalogue[] = ['id' => 33 + $value, 'name' => 'DELIVERY '.$value, 'sku' => 'D'.$value, 'priceNet' => $value / 1.16];
+        }
+        $lines = fn (float $cost, array $products) => array_map(
+            fn (array $line) => [$line['quantity'], $line['product']['name'], $line['id']],
+            $service->deliveryBodyLines($cost, $products)
+        );
+
+        $this->assertSame([[1, 'DELIVERY 1', 34]], $lines(1, $catalogue));
+        $this->assertSame([[1, 'DELIVERY 7', 40]], $lines(7, $catalogue));
+        $this->assertSame([[1, 'DELIVERY 7', 40], [1, 'DELIVERY 1', 34]], $lines(8, $catalogue));
+        $this->assertSame([[1, 'DELIVERY 7', 40], [1, 'DELIVERY 3', 36]], $lines(10, $catalogue));
+        $this->assertSame([[2, 'DELIVERY 7', 40], [1, 'DELIVERY 6', 39]], $lines(20, $catalogue));
+        foreach (range(1, 60) as $cost) {
+            $total = array_sum(array_map(fn (array $line) => $line['quantity'] * $line['price'] * 1.16, $service->deliveryBodyLines($cost, $catalogue)));
+            $this->assertEqualsWithDelta($cost, $total, 0.01);
+        }
+
+        // El día que creen el producto exacto se usa ese.
+        $catalogue[] = ['id' => 200, 'name' => 'DELIVERY 10', 'sku' => 'D10', 'priceNet' => 8.62068966];
+        $this->assertSame([[1, 'DELIVERY 10', 200]], $lines(10, $catalogue));
+
+        foreach ([[7.5, $catalogue], [10, []], [10, [['id' => 40, 'name' => 'DELIVERY 7', 'priceNet' => 6.03]]]] as [$cost, $products]) {
+            try {
+                $service->deliveryBodyLines($cost, $products);
+                $this->fail('Tenía que avisar que no se puede cobrar.');
+            } catch (\RuntimeException $e) {
+                $this->assertNotSame('', $e->getMessage());
+            }
+        }
+    }
 }

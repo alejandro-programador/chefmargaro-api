@@ -42,7 +42,7 @@ final class DeliveryConfig
         }
         foreach ($old as $index => $radius) {
             $row = $input[$index] ?? null;
-            $old[$index]['price'] = self::price(is_array($row) ? ($row['price'] ?? null) : null, 'el radio '.$radius['name']);
+            $old[$index]['price'] = self::tariff(is_array($row) ? ($row['price'] ?? null) : null, 'el radio '.$radius['name']);
         }
 
         return $old;
@@ -75,7 +75,7 @@ final class DeliveryConfig
                 'id' => $id,
                 'name' => $name,
                 'sector' => $sector,
-                'price' => self::price($row['price'] ?? null, $name),
+                'price' => self::tariff($row['price'] ?? null, $name),
                 'pt' => isset($row['pt']) ? self::point($row['pt'], $name) : null,
                 'archived' => $archived,
                 'driver_pay' => self::optionalPrice($row['driver_pay'] ?? null, 'el repartidor en '.$name),
@@ -114,7 +114,7 @@ final class DeliveryConfig
                 'id' => $id,
                 'name' => $name,
                 'rule' => $rule,
-                'price' => in_array($rule, self::PRICED, true) ? self::price($row['price'] ?? null, $name) : null,
+                'price' => in_array($rule, self::PRICED, true) ? self::tariff($row['price'] ?? null, $name) : null,
                 'until' => $until,
                 'active' => (bool) ($row['active'] ?? false),
                 'destination_id' => isset($row['destination_id']) ? (string) $row['destination_id'] : null,
@@ -219,6 +219,17 @@ final class DeliveryConfig
     private static function optionalPrice(mixed $value, string $what): ?float
     {
         return $value === null || $value === '' ? null : self::price($value, $what);
+    }
+
+    /** Lo que paga el cliente: Xetux solo tiene productos de delivery en dólares enteros. */
+    private static function tariff(mixed $value, string $what): float
+    {
+        $price = self::price($value, $what);
+        if (floor($price) !== $price) {
+            self::fail('El precio de '.$what.' tiene que ir sin centavos: Xetux solo cobra deliverys en dólares enteros.');
+        }
+
+        return $price;
     }
 
     private static function price(mixed $value, string $what): float
