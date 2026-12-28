@@ -372,16 +372,16 @@ class XetuxIncludedSelectionsTest extends TestCase
             'net_price' => 0,
         ];
         $ensaladaFirst = [
-            'id' => 156,
-            'name' => 'ENSALADA DINAMITA 300GR',
-            'sku' => 'XPRO2610000165',
+            'id' => 60,
+            'name' => 'TOPPING DINAMITA 59 GR',
+            'sku' => 'XPRO2509000012',
             'combo' => false,
             'net_price' => 0,
         ];
         $ensaladaDuplicate = [
             'id' => 998,
-            'name' => 'ENSALADA DINAMITA DUPLICADA',
-            'sku' => 'XPRO2610000165',
+            'name' => 'TOPPING DINAMITA DUPLICADO',
+            'sku' => 'XPRO2509000012',
             'combo' => false,
             'net_price' => 0,
         ];
@@ -419,7 +419,7 @@ class XetuxIncludedSelectionsTest extends TestCase
                 42 => ['id' => 42, 'name' => '10 ROLL POLLO CRISPY Y DINAMITA', 'sku' => 'XPRO2509000002', 'combo' => false],
                 104 => $crunchFirst,
                 999 => $crunchDuplicate,
-                156 => $ensaladaFirst,
+                60 => $ensaladaFirst,
                 998 => $ensaladaDuplicate,
                 144 => $soya,
             ],
@@ -445,7 +445,7 @@ class XetuxIncludedSelectionsTest extends TestCase
 
         $products = collect($line['products']);
         $crunch = $products->firstWhere('id', 104);
-        $ensalada = $products->firstWhere('id', 156);
+        $ensalada = $products->firstWhere('id', 60);
         $sauce = $products->firstWhere('id', 144);
 
         $this->assertNotNull($crunch);
@@ -456,8 +456,8 @@ class XetuxIncludedSelectionsTest extends TestCase
         $this->assertNull($products->firstWhere('id', 999));
 
         $this->assertNotNull($ensalada);
-        $this->assertSame('ENSALADA DINAMITA 300GR', $ensalada['product']['name']);
-        $this->assertSame('XPRO2610000165', $ensalada['product']['code']);
+        $this->assertSame('TOPPING DINAMITA 59 GR', $ensalada['product']['name']);
+        $this->assertSame('XPRO2509000012', $ensalada['product']['code']);
         $this->assertSame(1, $ensalada['quantity']);
         $this->assertSame(0.0, $ensalada['price']);
         $this->assertNull($products->firstWhere('id', 998));

@@ -10,7 +10,7 @@ class ComboIncludedToppings
 {
     public const CRUNCH_SKU = 'XPRO2604000089';
 
-    public const ENSALADA_SKU = 'XPRO2610000165';
+    public const ENSALADA_SKU = 'XPRO2509000012';
 
     /**
      * @param  array<int, mixed>  $combinaciones
