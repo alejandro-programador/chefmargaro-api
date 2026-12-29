@@ -22,6 +22,7 @@ use App\Http\Controllers\Api\V1\BcvExchangeRateController;
 use App\Http\Controllers\Api\V1\DeliveryPriceController;
 use App\Http\Controllers\Api\V1\DeliveryRequestController;
 use App\Http\Controllers\Api\V1\DeliveryZoneController;
+use App\Http\Controllers\Api\V1\HomeSettingsController;
 use App\Http\Controllers\Api\V1\ContactMessageController;
 use App\Http\Controllers\Api\V1\XetuxProductMappingController;
 use App\Http\Controllers\Api\V1\PanelAccessController;
@@ -60,6 +61,10 @@ Route::prefix('v1')->group(function () {
         Route::get('requests', [DeliveryRequestController::class, 'index']);
         Route::post('requests/{id}', [DeliveryRequestController::class, 'attend'])->whereNumber('id');
     });
+
+    // Productos que salen en el inicio de la tienda.
+    Route::get('home-settings', [HomeSettingsController::class, 'show']);
+    Route::put('home-settings', [HomeSettingsController::class, 'update']);
 
     Route::get('bcv', BcvExchangeRateController::class);
 
